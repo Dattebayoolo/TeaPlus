@@ -1,8 +1,9 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Outfit } from 'next/font/google';
 import './globals.css';
 import { WatchlistProvider } from '@/context/WatchlistContext';
 import { LanguageProvider } from '@/context/LanguageContext';
+import { ProviderProvider } from '@/context/ProviderContext';
 
 const outfit = Outfit({
   subsets: ['latin'],
@@ -11,7 +12,12 @@ const outfit = Outfit({
   weight: ['300', '400', '500', '600', '700', '800', '900'],
 });
 
+export const viewport: Viewport = {
+  themeColor: '#00050d',
+};
+
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'),
   title: 'Tea+ - Stream Movies, TV Shows & Originals',
   description:
     'Experience the best in entertainment on Tea+. Stream blockbuster movies, award-winning series, and exclusive originals.',
@@ -23,8 +29,6 @@ export const metadata: Metadata = {
   },
 };
 
-import { ProviderProvider } from '@/context/ProviderContext';
-
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -32,7 +36,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={outfit.variable}>
-      <body suppressHydrationWarning>
+      <body>
         <WatchlistProvider>
           <LanguageProvider>
             <ProviderProvider>{children}</ProviderProvider>

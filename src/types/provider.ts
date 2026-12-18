@@ -1,4 +1,4 @@
-export type ProviderType = 'anime' | 'movie' | 'all';
+export type ProviderType = 'anime' | 'movie' | 'tv' | 'all';
 
 export interface ZangetsuSource {
   id: string;
@@ -11,6 +11,7 @@ export interface ZangetsuSource {
   nsfw: boolean;
   description?: string;
   sourceRepo?: string;
+  customRepoUrl?: string;
 }
 
 export interface ZangetsuManifest {

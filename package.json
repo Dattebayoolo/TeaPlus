@@ -1,18 +1,22 @@
 {
   "name": "tea-plus",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Next-generation cinematic streaming and media discovery platform built with Next.js 16, React 19, and TypeScript.",
   "private": true,
+  "engines": {
+    "node": ">=20.9.0"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "type-check": "tsc --noEmit"
   },
   "dependencies": {
+    "hls.js": "^1.7.5",
     "next": "^16.3.8",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
@@ -23,7 +27,7 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "eslint": "^9.0.0",
-    "eslint-config-next": "^14.2.35",
+    "eslint-config-next": "^16.3.8",
     "eslint-config-prettier": "^9.1.0",
     "eslint-plugin-prettier": "^5.2.0",
     "prettier": "^3.3.0",

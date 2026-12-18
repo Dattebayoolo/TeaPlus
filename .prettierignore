@@ -3,5 +3,8 @@ node_modules/
 out/
 build/
 dist/
+package-lock.json
+next-env.d.ts
+tsconfig.tsbuildinfo
 *.log
 .env*.local
