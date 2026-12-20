@@ -41,7 +41,13 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // Reflect the active language on <html lang> for assistive tech and crawlers.
   useEffect(() => {
-    document.documentElement.lang = findLanguage(code).locale;
+    const activeLanguage = findLanguage(code);
+    document.documentElement.lang = activeLanguage.locale;
+    document.documentElement.dir = ['ar', 'ur', 'fa', 'he'].includes(
+      activeLanguage.locale.split('-')[0].toLowerCase()
+    )
+      ? 'rtl'
+      : 'ltr';
   }, [code]);
 
   const setLanguage = useCallback((next: string) => {
