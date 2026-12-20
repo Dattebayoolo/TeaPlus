@@ -28,16 +28,24 @@ export function useDebouncedSearch<T>(
       return;
     }
 
+    let isCurrent = true;
     setIsSearching(true);
     const timeout = setTimeout(() => {
-      fetcherRef
-        .current(query)
-        .then((res) => setResults(res))
-        .catch(console.error)
-        .finally(() => setIsSearching(false));
+      fetcherRef.current(query)
+        .then((res) => { if (isCurrent) setResults(res); })
+        .catch((error) => {
+          if (isCurrent) {
+            console.error('Search failed:', error);
+            setResults([]);
+          }
+        })
+        .finally(() => { if (isCurrent) setIsSearching(false); });
     }, delay);
 
-    return () => clearTimeout(timeout);
+    return () => {
+      isCurrent = false;
+      clearTimeout(timeout);
+    };
   }, [query, delay]);
 
   return { query, setQuery, results, isSearching };
