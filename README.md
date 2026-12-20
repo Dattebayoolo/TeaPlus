@@ -135,7 +135,7 @@ Beyond media discovery, Tea+ features a **native HLS video streaming engine** an
 
 Ensure you have the following installed on your machine:
 
-- **Node.js**: `v18.18.0` or higher (Node 20+ recommended)
+- **Node.js**: `v20.9.0` or higher
 - **npm**, **pnpm**, or **yarn**
 
 ### 1. Clone the Repository
@@ -151,16 +151,16 @@ cd teaplus
 npm install
 ```
 
-### 3. Configure Environment Variables (Optional)
+### 3. Configure Environment Variables
 
-Tea+ works out of the box with a rich, curated offline dataset. To enable live fetching from The Movie Database (TMDB), create a `.env.local` file in the root directory:
+To enable live catalog data from The Movie Database (TMDB), create a `.env.local` file in the project root and configure the server-only key:
 
 ```env
-# TMDB API v3 Key (Optional — curated fallback data provided)
-NEXT_PUBLIC_TMDB_API_KEY=your_tmdb_api_key_here
+TMDB_API_KEY=your_tmdb_api_key_here
+MEDIA_STORAGE_DIR=
 ```
 
-> **Note**: If no API key is provided, Tea+ automatically falls back to its comprehensive internal database of high-definition movies and series.
+**Security:** Do not use `NEXT_PUBLIC_TMDB_API_KEY`. Variables prefixed with `NEXT_PUBLIC_` are exposed to browser code. Tea+ now reads `TMDB_API_KEY` only in its server-side `/api/tmdb/*` route. If a TMDB key was previously committed or exposed in a browser bundle, rotate it in your TMDB account before deploying.
 
 ### 4. Run Development Server
 
