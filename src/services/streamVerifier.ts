@@ -133,9 +133,10 @@ export async function verifyStreamPackets(
   let lastError = '';
 
   for (const testUrl of candidateUrls) {
+    let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), timeoutMs);
+      timeout = setTimeout(() => controller.abort(), timeoutMs);
 
       const headers: Record<string, string> = { ...(source.headers || {}) };
       if (!isM3U8) headers['Range'] = 'bytes=0-524287';
@@ -144,7 +145,6 @@ export async function verifyStreamPackets(
       try {
         res = await fetch(testUrl, { headers, signal: controller.signal });
       } catch (error) {
-        clearTimeout(timeout);
         throw error;
       }
 
@@ -180,6 +180,7 @@ export async function verifyStreamPackets(
           return t.length > 0 && !t.startsWith('#');
         })?.trim();
 
+        let segmentBytes = 0;
         if (firstSeg) {
           let segUrl = firstSeg;
           if (!segUrl.startsWith('http')) {
@@ -193,44 +194,47 @@ export async function verifyStreamPackets(
 
           const segController = new AbortController();
           const segTimeout = setTimeout(() => segController.abort(), 4000);
+          try {
+            const segRes = await fetch(segProxy, {
+              headers: { ...(source.headers || {}), Range: 'bytes=0-262143' },
+              signal: segController.signal,
+            }).catch(() => null);
 
-          const segRes = await fetch(segProxy, {
-            headers: { ...(source.headers || {}), Range: 'bytes=0-262143' },
-            signal: segController.signal,
-          }).catch(() => null);
-
-          clearTimeout(segTimeout);
-
-          if (segRes && (segRes.ok || segRes.status === 206)) {
-            if (segRes.body) {
-              const reader = segRes.body.getReader();
-              let chunkCount = 0;
-              while (chunkCount < 4) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                if (value) {
-                  totalBytes += value.length;
-                  onProgress?.({
-                    bytesReceived: totalBytes,
-                    rateStr: calcRate(totalBytes),
-                    stage: 'receiving',
-                  });
+            if (segRes && (segRes.ok || segRes.status === 206)) {
+              if (segRes.body) {
+                const reader = segRes.body.getReader();
+                let chunkCount = 0;
+                try {
+                  while (chunkCount < 4) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    if (value) {
+                      segmentBytes += value.byteLength;
+                      totalBytes += value.byteLength;
+                      onProgress?.({
+                        bytesReceived: totalBytes,
+                        rateStr: calcRate(totalBytes),
+                        stage: 'receiving',
+                      });
+                    }
+                    chunkCount++;
+                  }
+                } finally {
+                  await reader.cancel().catch(() => {});
+                  reader.releaseLock();
                 }
-                chunkCount++;
+              } else {
+                const buf = await segRes.arrayBuffer();
+                segmentBytes += buf.byteLength;
+                totalBytes += buf.byteLength;
               }
-            } else {
-              const buf = await segRes.arrayBuffer();
-              totalBytes += buf.byteLength;
-              onProgress?.({
-                bytesReceived: totalBytes,
-                rateStr: calcRate(totalBytes),
-                stage: 'receiving',
-              });
             }
+          } finally {
+            clearTimeout(segTimeout);
           }
         }
 
-        if (totalBytes > 0) {
+        if (segmentBytes > 0) {
           onProgress?.({
             bytesReceived: totalBytes,
             rateStr: calcRate(totalBytes),
@@ -294,8 +298,7 @@ export async function verifyStreamPackets(
     } catch (e: any) {
       lastError = e?.message || 'Network packet timeout';
     } finally {
-      // A settled/failed probe must not leave a timer running.
-      // The controller is local to the try block; body reads are bounded by it.
+      if (timeout !== undefined) clearTimeout(timeout);
     }
   }
 
