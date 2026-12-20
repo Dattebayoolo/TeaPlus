@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import type { MediaItem } from '@/types/media';
 
 interface WatchlistContextType {
@@ -25,6 +25,7 @@ export const WatchlistProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [selectedMedia, setSelectedMedia] = useState<MediaItem | null>(null);
   const [watchProgress, setWatchProgress] = useState<Record<string, number>>({});
+  const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Load from localStorage on mount
   useEffect(() => {
@@ -33,18 +34,53 @@ export const WatchlistProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const storedItems = localStorage.getItem('togglebox_saved_items');
       const storedProgress = localStorage.getItem('togglebox_watch_progress');
 
-      if (stored) setWatchlist(JSON.parse(stored));
-      if (storedItems) setSavedItems(JSON.parse(storedItems));
-      if (storedProgress) setWatchProgress(JSON.parse(storedProgress));
+      if (stored) {
+        const parsed: unknown = JSON.parse(stored);
+        if (Array.isArray(parsed)) {
+          setWatchlist(parsed.filter((id): id is string => typeof id === 'string'));
+        }
+      }
+      if (storedItems) {
+        const parsed: unknown = JSON.parse(storedItems);
+        if (Array.isArray(parsed)) {
+          setSavedItems(parsed.filter(
+            (item): item is MediaItem =>
+              !!item &&
+              typeof item === 'object' &&
+              typeof (item as MediaItem).id === 'string' &&
+              typeof (item as MediaItem).title === 'string'
+          ));
+        }
+      }
+      if (storedProgress) {
+        const parsed: unknown = JSON.parse(storedProgress);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          const safeProgress: Record<string, number> = {};
+          for (const [id, value] of Object.entries(parsed)) {
+            if (typeof value === 'number' && Number.isFinite(value)) {
+              safeProgress[id] = Math.min(100, Math.max(0, value));
+            }
+          }
+          setWatchProgress(safeProgress);
+        }
+      }
     } catch {
       // Ignore storage errors
     }
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
+    };
+  }, []);
+
   const triggerToast = (msg: string) => {
+    if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
     setToastMessage(msg);
-    setTimeout(() => {
+    toastTimeoutRef.current = setTimeout(() => {
       setToastMessage((curr) => (curr === msg ? null : curr));
+      toastTimeoutRef.current = null;
     }, 2800);
   };
 
@@ -63,9 +99,11 @@ export const WatchlistProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const clearWatchlist = () => {
     setWatchlist([]);
     setSavedItems([]);
+    setWatchProgress({});
     try {
       localStorage.removeItem('togglebox_watchlist');
       localStorage.removeItem('togglebox_saved_items');
+      localStorage.removeItem('togglebox_watch_progress');
     } catch {
       // Ignore
     }
