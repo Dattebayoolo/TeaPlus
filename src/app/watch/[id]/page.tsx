@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { getFullMediaDetails } from '@/services/tmdb';
 import type { FullMediaDetail } from '@/types/media';
+import { useWatchlist } from '@/context/WatchlistContext';
 import { useProviders } from '@/context/ProviderContext';
 import type { ProviderVideoSource } from '@/types/provider';
 import {
@@ -73,6 +74,8 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
     resolveProviderStream,
     resolveAllProviders,
   } = useProviders();
+  const { updateWatchProgress } = useWatchlist();
+  const lastProgressSaveRef = useRef(0);
 
   // Active enabled extensions from the extensions page
   const enabledExtensions = useMemo(
@@ -546,7 +549,17 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
     const video = videoRef.current;
     if (!video) return;
     setCurrentTime(video.currentTime);
-    if (!isNaN(video.duration)) setDuration(video.duration);
+
+    if (Number.isFinite(video.duration) && video.duration > 0) {
+      setDuration(video.duration);
+      const percent = Math.min(100, Math.max(0, (video.currentTime / video.duration) * 100));
+      const now = Date.now();
+      // Persist at a measured interval instead of writing on every timeupdate.
+      if (now - lastProgressSaveRef.current >= 15_000 || percent >= 99.5) {
+        updateWatchProgress(mediaId, percent);
+        lastProgressSaveRef.current = now;
+      }
+    }
   };
 
   const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -907,6 +920,7 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
               onTimeUpdate={handleTimeUpdate}
               onEnded={() => {
                 setIsPlaying(false);
+                updateWatchProgress(mediaId, 100);
                 if (detail.type === 'tv' && selectedEpisode < episodesList.length) {
                   setSelectedEpisode(selectedEpisode + 1);
                 }
