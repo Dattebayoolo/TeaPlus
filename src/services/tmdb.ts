@@ -8,7 +8,7 @@ import type {
 } from '@/types/media';
 import { DUPAHIYA_RECOMMENDATIONS } from '@/data/fallbackMedia';
 
-// TMDB API key is injected via NEXT_PUBLIC_TMDB_API_KEY or TMDB_API_KEY.
+// TMDB credentials are read only by the server-side /api/tmdb route.
 const IMAGE_BASE_W780 = 'https://image.tmdb.org/t/p/w780';
 const IMAGE_BASE_W500 = 'https://image.tmdb.org/t/p/w500';
 const IMAGE_BASE_W300 = 'https://image.tmdb.org/t/p/w300';
@@ -229,7 +229,9 @@ export async function getLandingSpotlight(): Promise<MediaItem[]> {
  * Fetch all initial streaming rows directly from TMDB (Home)
  */
 export async function getLiveStreamingRows(region: string = 'Pakistan'): Promise<CategoryRow[]> {
-  const regCode = REGION_CODES[region] || 'PK';
+  const regCode = Object.prototype.hasOwnProperty.call(REGION_CODES, region)
+    ? REGION_CODES[region]
+    : 'PK';
 
   try {
     const [
