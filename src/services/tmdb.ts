@@ -9,11 +9,6 @@ import type {
 import { DUPAHIYA_RECOMMENDATIONS } from '@/data/fallbackMedia';
 
 // TMDB API key is injected via NEXT_PUBLIC_TMDB_API_KEY or TMDB_API_KEY.
-const TMDB_API_KEY =
-  process.env.NEXT_PUBLIC_TMDB_API_KEY ||
-  process.env.TMDB_API_KEY ||
-  'aa2cc9486c0a47e331576c9a49f07050';
-const BASE_URL = 'https://api.themoviedb.org/3';
 const IMAGE_BASE_W780 = 'https://image.tmdb.org/t/p/w780';
 const IMAGE_BASE_W500 = 'https://image.tmdb.org/t/p/w500';
 const IMAGE_BASE_W300 = 'https://image.tmdb.org/t/p/w300';
@@ -186,59 +181,34 @@ const CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes client-side TTL
 
 // Fetch helper with caching, in-flight deduplication and error tolerance
 async function fetchTmdb(endpoint: string, params: Record<string, string> = {}) {
-  const activeKey =
-    TMDB_API_KEY ||
-    (typeof process !== 'undefined'
-      ? process.env.NEXT_PUBLIC_TMDB_API_KEY || process.env.TMDB_API_KEY
-      : undefined);
-
-  if (!activeKey) {
-    throw new Error(
-      'TMDB_API_KEY is not set. Create a .env.local file (copy .env.example) and add your TMDB API key.',
-    );
-  }
-
-  // Generate deterministic cache key
   const paramKey = Object.entries(params)
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([k, v]) => `${k}=${v}`)
     .join('&');
   const cacheKey = `${endpoint}?${paramKey}`;
-
-  // 1. Return fresh in-memory cached data if available (instant 0ms response)
-  const cached = TMDB_CACHE.get(cacheKey);
   const now = Date.now();
-  if (cached && cached.expiry > now) {
-    return cached.data;
-  }
+  const cached = TMDB_CACHE.get(cacheKey);
+  if (cached && cached.expiry > now) return cached.data;
 
-  // 2. Reuse in-flight promise if an identical request is currently active
-  if (IN_FLIGHT_REQUESTS.has(cacheKey)) {
-    return IN_FLIGHT_REQUESTS.get(cacheKey);
-  }
+  const inFlight = IN_FLIGHT_REQUESTS.get(cacheKey);
+  if (inFlight) return inFlight;
 
-  const url = new URL(`${BASE_URL}${endpoint}`);
-  url.searchParams.set('api_key', activeKey);
-  url.searchParams.set('language', 'en-US');
-  Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
-
+  const query = new URLSearchParams(params);
+  const requestUrl = `/api/tmdb${endpoint}${query.size ? `?${query.toString()}` : ''}`;
   const fetchPromise = (async () => {
     try {
-      const res = await fetch(url.toString(), {
-        next: { revalidate: 3600 },
-      });
-
+      const res = await fetch(requestUrl, { cache: 'no-store' });
+      const data = await res.json().catch(() => null);
       if (!res.ok) {
-        throw new Error(`TMDB error ${res.status}: ${res.statusText}`);
+        throw new Error(data && typeof data.error === 'string' ? data.error : `TMDB request failed (${res.status})`);
       }
-      const data = await res.json();
+      if (!data || typeof data !== 'object') throw new Error('TMDB returned an invalid response.');
       TMDB_CACHE.set(cacheKey, { data, expiry: Date.now() + CACHE_TTL_MS });
       return data;
     } finally {
       IN_FLIGHT_REQUESTS.delete(cacheKey);
     }
   })();
-
   IN_FLIGHT_REQUESTS.set(cacheKey, fetchPromise);
   return fetchPromise;
 }
