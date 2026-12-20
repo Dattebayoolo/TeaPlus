@@ -25,6 +25,9 @@ export default function ProvidersPage() {
     uninstallProvider,
     toggleProvider,
     addCustomRepo,
+    removeCustomRepo,
+    customRepos,
+    manifestInfo,
   } = useProviders();
 
   const [activeFilter, setActiveFilter] = useState<'all' | 'anime' | 'movie' | 'installed'>('all');
@@ -82,6 +85,7 @@ export default function ProvidersPage() {
           providerId: source.id,
           method: 'search',
           args: [testTerm, 1],
+          repoUrl: source.customRepoUrl,
         }),
       });
       const data = await res.json();
@@ -127,14 +131,14 @@ export default function ProvidersPage() {
     setIsAddingRepo(true);
     setRepoError('');
 
-    const ok = await addCustomRepo(repoUrlInput.trim());
+    const result = await addCustomRepo(repoUrlInput.trim());
     setIsAddingRepo(false);
 
-    if (ok) {
+    if (result.ok) {
       setShowAddRepoModal(false);
       setRepoUrlInput('');
     } else {
-      setRepoError('Could not fetch manifest. Make sure it points to a valid index.json.');
+      setRepoError(result.error || 'Could not fetch that repository.');
     }
   };
 
@@ -184,6 +188,36 @@ export default function ProvidersPage() {
       />
 
       <main className="main-content">
+        {manifestInfo?.usingFallback && manifestInfo.manifestError ? (
+          <p className="catalog-empty-copy" style={{ marginBottom: '1.25rem' }}>
+            The extension repository did not download. {manifestInfo.manifestError}
+          </p>
+        ) : null}
+
+        {customRepos.length > 0 ? (
+          <div className="filter-pills-list" style={{ marginBottom: '1.25rem', flexWrap: 'wrap' }}>
+            {customRepos.map((repo) => (
+              <span key={repo} className="filter-pill" title={repo}>
+                {repo.replace(/^https?:\/\//, '')}
+                <button
+                  type="button"
+                  onClick={() => removeCustomRepo(repo)}
+                  aria-label={`Remove repository ${repo}`}
+                  style={{
+                    marginLeft: '0.55rem',
+                    background: 'transparent',
+                    border: 0,
+                    color: 'inherit',
+                    cursor: 'pointer',
+                    font: 'inherit',
+                  }}
+                >
+                  Remove
+                </button>
+              </span>
+            ))}
+          </div>
+        ) : null}
         {/* Filter & Search Bar — 100% Matching site filter bar */}
         <div className="filter-bar-container" style={{ padding: '0 0 1.5rem 0' }}>
           <div className="filter-bar-inner">
@@ -413,13 +447,13 @@ export default function ProvidersPage() {
                 Add Custom Manifest
               </h2>
               <p style={{ fontSize: '0.88rem', color: 'rgba(255,255,255,0.7)', marginBottom: '1.25rem', lineHeight: '1.5' }}>
-                Provide a raw URL pointing to an <code>index.json</code> provider repository:
+                Paste a GitHub repository, or a direct link to its <code>index.json</code>.
               </p>
 
               <form onSubmit={handleAddRepoSubmit}>
                 <input
                   type="url"
-                  placeholder="https://raw.githubusercontent.com/.../index.json"
+                  placeholder="https://github.com/owner/repository"
                   value={repoUrlInput}
                   onChange={(e) => setRepoUrlInput(e.target.value)}
                   required

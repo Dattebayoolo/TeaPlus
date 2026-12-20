@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useRef, useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import type { CategoryRow, MediaItem } from '@/types/media';
 import { MediaCard } from './MediaCard';
 import { ChevronLeftIcon, ChevronRightIcon, RefreshIcon } from './Icons';
@@ -76,7 +77,7 @@ const MediaRowInner: React.FC<MediaRowProps> = ({
   }
 
   return (
-    <section className="media-row-section">
+    <section id={row.id} className="media-row-section">
       {/* Row Header */}
       <div className="row-header">
         <div className="row-title-left">
@@ -99,10 +100,10 @@ const MediaRowInner: React.FC<MediaRowProps> = ({
             </button>
           )}
           {row.seeMoreLink && (
-            <a href={row.seeMoreLink} className="see-more-link see-more-inline">
+            <Link href={row.seeMoreLink} className="see-more-link see-more-inline">
               <span>See more</span>
               <ChevronRightIcon size={13} />
-            </a>
+            </Link>
           )}
         </div>
 

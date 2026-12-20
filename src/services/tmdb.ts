@@ -212,6 +212,18 @@ async function fetchTmdb(endpoint: string, params: Record<string, string> = {}) 
   return fetchPromise;
 }
 
+/** A short trending set for the landing page, without loading the full catalog. */
+export async function getLandingSpotlight(): Promise<MediaItem[]> {
+  const data = await fetchTmdb('/trending/all/week');
+  return (data.results || [])
+    .filter(
+      (raw: { media_type?: string; poster_path?: string }) =>
+        (raw.media_type === 'movie' || raw.media_type === 'tv') && Boolean(raw.poster_path),
+    )
+    .slice(0, 12)
+    .map((raw: { media_type: 'movie' | 'tv' }) => formatTmdbItem(raw, raw.media_type));
+}
+
 /**
  * Fetch all initial streaming rows directly from TMDB (Home)
  */
@@ -272,7 +284,7 @@ export async function getLiveStreamingRows(region: string = 'Pakistan'): Promise
         return formatTmdbItem(i, 'movie', idx + 1, topBadges[idx % topBadges.length] || 'TOP 10');
       });
 
-    const featuredItems = (featuredData.results || [])
+    const featuredItems: MediaItem[] = (featuredData.results || [])
       .filter((i: any) => i.poster_path || i.backdrop_path)
       .slice(0, 12)
       .map((i: any, idx: number) => {
@@ -482,7 +494,7 @@ export async function getLiveStreamingRows(region: string = 'Pakistan'): Promise
     ];
   } catch (error) {
     console.error('Failed to load TMDB streaming data:', error);
-    return [];
+    return getFallbackStreamingRows(region);
   }
 }
 

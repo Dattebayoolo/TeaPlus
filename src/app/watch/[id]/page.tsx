@@ -25,21 +25,15 @@ import {
   CloseIcon,
   ListIcon,
   ToggleGoldBadgeIcon,
+  SearchIcon,
 } from '@/components/Icons';
+import { WavyProgressIndicator, ExpressiveShapeIcon } from '@/components/m3/ExpressiveShapes';
 
 declare global {
   interface Window {
     Hls?: any;
   }
 }
-
-const GTA_HINTS = [
-  'HINT: Tea+ automatically scans multiple decentralized extensions to stream the highest-bitrate source available.',
-  'HINT: Press [F] to toggle Fullscreen, [SPACE] to pause or resume playback, and [M] to mute audio.',
-  'HINT: If a stream buffers, switch provider mirrors anytime from the Extensions menu in player controls.',
-  'HINT: Multi-language audio tracks and CC subtitles can be toggled on the fly during playback.',
-  'HINT: Install additional streaming extensions from the Extensions hub to unlock extra 4K mirrors.',
-];
 
 export default function WatchPlayerPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
@@ -169,7 +163,14 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
 
   // 2. Parallel auto-scan — all providers race simultaneously
   useEffect(() => {
-    if (!detail || enabledExtensions.length === 0) return;
+    if (!detail) return;
+
+    if (scanProviders.length === 0) {
+      setIsAutoScanning(false);
+      setIsResolvingStream(false);
+      setStatusMessage('No extensions added. Please install or enable extensions to start watching.');
+      return;
+    }
 
     // Key-based guard: only re-scan when the actual content+episode changes,
     // not when callback references refresh (installedProviders reload, etc.).
@@ -607,31 +608,14 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
   };
 
   const currentProvider = enabledExtensions.find((p) => p.id === selectedProviderId);
-  const currentEpDetail = detail?.episodes?.find((e) => e.num === selectedEpisode);
+  const currentEpDetail = useMemo(() => {
+    if (!detail || detail.type !== 'tv') return null;
+    return detail.episodes?.find((e) => e.num === selectedEpisode) || null;
+  }, [detail, selectedEpisode]);
 
-  // Available episodes list (either from TMDB detail or from scraper)
-  const episodesList: EpisodeItem[] = detail?.episodes && detail.episodes.length > 0
-    ? detail.episodes
-    : providerEpisodes.map((pe) => ({
-        num: pe.number,
-        title: pe.title,
-        desc: '',
-        duration: '',
-        stillUrl: detail?.backdropUrl || '',
-      }));
-
-  // (Episode-change scan is handled by lastScanKeyRef in the scan effect above;
-  //  no separate reset effect needed.)
-
-  const [gtaTipIndex, setGtaTipIndex] = useState(0);
-
-  useEffect(() => {
-    if (!isAutoScanning) return;
-    const interval = setInterval(() => {
-      setGtaTipIndex((prev) => (prev + 1) % GTA_HINTS.length);
-    }, 4500);
-    return () => clearInterval(interval);
-  }, [isAutoScanning]);
+  const episodesList = useMemo(() => {
+    return detail?.episodes || [];
+  }, [detail]);
 
   if (isLoadingDetail || !detail) {
     return (
@@ -700,263 +684,166 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
     );
   }
 
-  // GTA 5 style loading screen while auto-scanning sources
+  // Material 3 Expressive loading screen while auto-scanning sources
   if (isAutoScanning) {
     const isDone = scanProgress === 100;
     const bgUrl = detail.backdropUrl || detail.posterUrl || '/api/media/media_1791277209569.png';
-    const numStars = Math.min(5, Math.max(3, Math.round(((detail.voteAverage || 7.5) / 10) * 5)));
 
     return (
-      <div
-        className="gta-loading-screen"
-        style={
-          {
-            '--pv-bg': `url("${bgUrl}")`,
-          } as React.CSSProperties
-        }
-      >
-        {/* Fullscreen cinematic backdrop with Ken Burns motion */}
-        <div className="gta-ls-art-layer" />
+      <div className="m3e-loading-screen">
+        {/* Cinematic Backdrop */}
+        <div
+          className="m3e-ls-backdrop"
+          style={{ backgroundImage: `url("${bgUrl}")` }}
+        />
+        <div className="m3e-ls-overlay" />
+        <div className="m3e-ls-scanline" />
 
-        {/* Vintage vignette & lighting gradients */}
-        <div className="gta-ls-vignette" />
-
-        {/* Subtle retro scanlines */}
-        <div className="gta-ls-scanlines" />
-
-        {/* Top HUD Bar */}
-        <div className="gta-ls-top-bar">
-          <button
-            className="gta-ls-back-btn"
-            onClick={() => router.back()}
-            type="button"
-            aria-label="Return to menu"
-          >
-            <span className="gta-key-pill">ESC</span>
-            <span className="gta-back-text">RETURN TO MENU</span>
-          </button>
-
-          <div className="gta-ls-top-right">
-            <div
-              className="gta-wanted-stars"
-              title={`Rating: ${detail.voteAverage ? detail.voteAverage.toFixed(1) : '8.0'} / 10`}
-            >
-              {[1, 2, 3, 4, 5].map((s) => (
-                <span key={s} className={`gta-star ${s <= numStars ? 'active' : ''}`}>
-                  ★
-                </span>
-              ))}
-            </div>
-            <div className="gta-emblem-badge">
-              <span className="gta-emblem-tea">TEA</span>
-              <span className="gta-emblem-v">V</span>
-              <span className="gta-emblem-sub">ONLINE</span>
-            </div>
-          </div>
+        {/* Decorative Expressive Shapes for "Krisp" Look */}
+        <div className="m3e-ls-shapes" aria-hidden="true">
+          <ExpressiveShapeIcon
+            variant="cookie7"
+            size={400}
+            fill="rgba(0, 168, 225, 0.03)"
+            className="m3e-ls-shape shape-1"
+            spinSlow
+          />
+          <ExpressiveShapeIcon
+            variant="starburst12"
+            size={300}
+            fill="rgba(255, 255, 255, 0.02)"
+            className="m3e-ls-shape shape-2"
+          />
+          <ExpressiveShapeIcon
+            variant="flower"
+            size={200}
+            fill="rgba(0, 168, 225, 0.04)"
+            className="m3e-ls-shape shape-3"
+            spinSlow
+          />
         </div>
 
-        {/* Main Content Grid: Dossier on Left, Character/Poster on Right */}
-        <div className="gta-ls-content-grid">
-          {/* Left: Mission / Briefing Dossier */}
-          <div className="gta-ls-dossier">
-            <div className="gta-ls-brand-row">
-              <span className="gta-badge-pill">★ TEA+ EXCLUSIVE</span>
-              <span className="gta-badge-type">
-                {detail.type === 'tv' ? 'EPISODIC SERIES' : 'FEATURE FILM'}
-              </span>
-            </div>
-
-            <h1 className="gta-ls-title">{detail.title}</h1>
-
-            {detail.type === 'tv' && selectedEpisode > 0 && (
-              <p className="gta-ls-ep-badge">
-                SEASON {selectedSeason} &nbsp;·&nbsp; EPISODE {selectedEpisode}
-                {currentEpDetail ? ` — ${currentEpDetail.title.toUpperCase()}` : ''}
-              </p>
-            )}
-
-            {/* HUD Metadata Tags */}
-            <div className="gta-ls-hud-tags">
-              {detail.year && <span className="gta-hud-tag">[{detail.year}]</span>}
-              {detail.rating && <span className="gta-hud-tag">[{detail.rating}]</span>}
-              {detail.voteAverage ? (
-                <span className="gta-hud-tag gold">[{detail.voteAverage.toFixed(1)} ★]</span>
-              ) : null}
-              <span className="gta-hud-tag">[4K ULTRA HD]</span>
-              <span className="gta-hud-tag">[5.1 AUDIO]</span>
-            </div>
-
-            {/* GTA 5 Cycling Hints Box */}
-            <div className="gta-ls-hint-box">
-              <div className="gta-hint-header">
-                <span className="gta-hint-icon">ⓘ</span> GAMEPLAY HINT
+        <div className="m3e-ls-container">
+          <div className="m3e-ls-content">
+            {/* Left Column: Mission Details & Telemetry */}
+            <div className="m3e-ls-left">
+              <div className="m3e-ls-header">
+                <div className="m3e-ls-brand-wrap">
+                  <div className="m3e-brand-pill">
+                    <ToggleGoldBadgeIcon size={12} />
+                    <span>Tea+ Premium Streaming</span>
+                  </div>
+                  <h1 className="m3e-ls-title">{detail.title}</h1>
+                </div>
+                <button
+                  className="m3e-ls-close"
+                  onClick={() => router.back()}
+                  type="button"
+                  aria-label="Abort Stream Resolution"
+                >
+                  <CloseIcon size={20} />
+                </button>
               </div>
-              <p className="gta-hint-text" key={gtaTipIndex}>
-                {GTA_HINTS[gtaTipIndex]}
-              </p>
-            </div>
 
-            {/* Mission / Scanner Progress Bar */}
-            <div className="gta-ls-progress-block">
-              <div className="gta-progress-header">
-                <span className="gta-progress-status">
-                  {!isDone ? (
-                    <>
-                      <span className="gta-pulse-dot" />
-                      SCANNING SATELLITE FEEDS:&nbsp;
-                      <strong className="gta-step-highlight">{scanStep}</strong>
-                    </>
-                  ) : (
-                    <span
-                      className={`gta-step-highlight ${
-                        sources.length === 0 ? 'failed' : 'gold'
-                      }`}
-                    >
-                      ★ {scanStep}
+              <div className="m3e-ls-info-body">
+                <div className="m3e-ls-meta-row">
+                  {detail.type === 'tv' && (
+                    <span className="m3e-meta-chip highlight">
+                      S{selectedSeason} E{selectedEpisode}
                     </span>
                   )}
-                </span>
-                <span className="gta-progress-pct">{scanProgress}%</span>
-              </div>
-
-              <div className="gta-bar-track">
-                <div className="gta-bar-fill" style={{ width: `${scanProgress}%` }} />
-              </div>
-
-              {/* Provider Radar Nodes */}
-              <div className="gta-provider-radar">
-                {scanProviders.map((ext) => {
-                  const done = finishedProviderIds.has(ext.id);
-                  const winner = winnerProviderId === ext.id;
-                  return (
-                    <div
-                      key={ext.id}
-                      className={`gta-radar-chip ${
-                        winner ? 'winner' : done ? 'done' : 'scanning'
-                      }`}
-                      title={ext.name}
-                    >
-                      <span className="gta-radar-blip" />
-                      <span className="gta-radar-name">{ext.name}</span>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* GTA 5 Data Packets Telemetry */}
-              <div className="gta-packet-telemetry">
-                <div className="gta-packet-row">
-                  <span className="gta-packet-label">
-                    <span className={`gta-packet-indicator ${packetStatus}`} />
-                    {packetStatus === 'verified' && (
-                      <>
-                        <span className="gta-packet-tag-ok">PACKETS VERIFIED</span>
-                        &nbsp;·&nbsp;
-                        <span>{(packetBytes / 1024).toFixed(0)} KB RECEIVED</span>
-                      </>
-                    )}
-                    {packetStatus === 'receiving' && (
-                      <>
-                        <span className="gta-packet-tag-live">RECEIVING PACKETS</span>
-                        &nbsp;·&nbsp;
-                        <span>{(packetBytes / 1024).toFixed(0)} KB BUFFERED</span>
-                      </>
-                    )}
-                    {packetStatus === 'testing' && 'PROBING SATELLITE DATA FEED...'}
-                    {packetStatus === 'retrying' && (
-                      <span className="gta-packet-tag-fail">
-                        ⚠ {packetError || 'PACKET LOSS DETECTED'} · SWITCHING MIRROR
-                      </span>
-                    )}
-                    {packetStatus === 'idle' && 'READY TO RECEIVE STREAM PACKETS...'}
-                  </span>
-
-                  <span className="gta-packet-rate">
-                    {packetStatus === 'verified' ? (
-                      <strong className="gta-rate-ok">✓ 100% HEALTHY</strong>
-                    ) : packetStatus === 'receiving' ? (
-                      <strong className="gta-rate-active">{packetRate}</strong>
-                    ) : (
-                      'TEA+ SATELLITE'
-                    )}
-                  </span>
+                  {detail.year && <span className="m3e-meta-chip">{detail.year}</span>}
+                  {detail.rating && <span className="m3e-meta-chip">{detail.rating}</span>}
+                  <span className="m3e-meta-chip">4K UHD</span>
+                  <span className="m3e-meta-chip">DOLBY AUDIO</span>
+                  {detail.voteAverage && (
+                    <span className="m3e-meta-chip highlight">{detail.voteAverage.toFixed(1)} ★</span>
+                  )}
                 </div>
 
-                {/* 8-Cell GTA HUD Segmented Packet Gauge */}
-                <div className="gta-packet-cells">
-                  {[0, 1, 2, 3, 4, 5, 6, 7].map((cellIdx) => {
-                    const isFilled = packetBytes >= (cellIdx + 1) * 32 * 1024;
+                <p className="m3e-ls-description">
+                  {detail.description || 'Initializing high-bitrate satellite feed for direct cinema playback...'}
+                </p>
+              </div>
+
+              <div className="m3e-ls-telemetry">
+                <div className="m3e-telemetry-glow" />
+                <div className="m3e-status-row">
+                  <div className="m3e-status-text">
+                    <div className="m3e-pulse-ring">
+                      <div className="m3e-pulse-dot" />
+                    </div>
+                    {isDone ? (
+                      <span className="m3e-status-ready">VERIFIED • SOURCE READY</span>
+                    ) : (
+                      <span>FETCHING • {scanStep.toUpperCase()}</span>
+                    )}
+                  </div>
+                  <div className="m3e-status-percent">{scanProgress}%</div>
+                </div>
+
+                <div className="m3e-ls-progress">
+                  <WavyProgressIndicator
+                    progress={scanProgress}
+                    active={!isDone}
+                  />
+                </div>
+
+                <div className="m3e-providers-grid">
+                  {scanProviders.map((ext) => {
+                    const done = finishedProviderIds.has(ext.id);
+                    const winner = winnerProviderId === ext.id;
                     return (
                       <div
-                        key={cellIdx}
-                        className={`gta-packet-cell ${
-                          packetStatus === 'verified'
-                            ? 'verified'
-                            : isFilled
-                            ? 'active'
-                            : packetStatus === 'retrying'
-                            ? 'failed'
-                            : ''
+                        key={ext.id}
+                        className={`m3e-provider-chip ${
+                          winner ? 'winner' : done ? 'done' : 'scanning'
                         }`}
-                        title={`Packet Buffer Chunk ${cellIdx + 1}`}
-                      />
+                      >
+                        <div className="m3e-provider-dot" />
+                        <span>{ext.name.toUpperCase()}</span>
+                      </div>
                     );
                   })}
                 </div>
+
+                {/* Integrated Packet Telemetry */}
+                <div className="m3e-ls-packets">
+                  <div className="m3e-packet-row">
+                    <span className="m3e-packet-label">
+                      {packetStatus === 'receiving' && `BUFFERING DATA: ${(packetBytes / 1024).toFixed(0)} KB`}
+                      {packetStatus === 'verified' && 'SATELLITE SYNC COMPLETE'}
+                      {packetStatus === 'retrying' && 'SIGNAL LOST • RECONNECTING'}
+                      {packetStatus === 'idle' && 'WAITING FOR PACKETS'}
+                    </span>
+                    <span className="m3e-packet-rate">{packetRate}</span>
+                  </div>
+                  <div className="m3e-packet-visual">
+                    {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => {
+                      const isFilled = packetBytes >= (i + 1) * 24 * 1024;
+                      return (
+                        <div
+                          key={i}
+                          className={`m3e-packet-bit ${
+                            packetStatus === 'verified' ? 'verified' : isFilled ? 'active' : ''
+                          }`}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             </div>
-          </div>
 
-          {/* Right: GTA Style Character / Box Art Poster */}
-          {detail.posterUrl && (
-            <div className="gta-ls-poster-container">
-              <div className="gta-ls-poster-frame">
-                <img
-                  src={detail.posterUrl}
-                  alt={detail.title}
-                  className="gta-ls-poster-img"
-                />
-                <div className="gta-ls-poster-stamp">TEA+ ARCHIVE</div>
+            {/* Right Column: Poster Art Display */}
+            <div className="m3e-ls-right">
+              <div className="m3e-ls-poster-wrap">
+                {detail.posterUrl && (
+                  <img src={detail.posterUrl} alt={detail.title} className="m3e-poster-img" />
+                )}
+                <div className="m3e-poster-glare" />
               </div>
             </div>
-          )}
-        </div>
-
-        {/* Bottom Right: Iconic GTA 5 Spinning Ring & Loading Text */}
-        <div className="gta-ls-bottom-right">
-          <div className="gta-spinner-wrap">
-            <svg className="gta-spinner-svg" viewBox="0 0 44 44">
-              <circle
-                className="gta-spinner-track"
-                cx="22"
-                cy="22"
-                r="16"
-                fill="none"
-                stroke="rgba(255, 255, 255, 0.18)"
-                strokeWidth="3.5"
-              />
-              <circle
-                className="gta-spinner-blade"
-                cx="22"
-                cy="22"
-                r="16"
-                fill="none"
-                stroke="#ffffff"
-                strokeWidth="3.5"
-                strokeDasharray="24 76"
-                strokeLinecap="round"
-              />
-            </svg>
-          </div>
-          <div className="gta-loading-meta">
-            <span className="gta-loading-label">
-              {!isDone ? 'LOADING...' : 'STREAM READY'}
-            </span>
-            <span className="gta-loading-sub">
-              {scanProgress < 100
-                ? `INITIALIZING · ${scanProgress}%`
-                : 'LAUNCHING REEL'}
-            </span>
           </div>
         </div>
       </div>

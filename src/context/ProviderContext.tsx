@@ -22,13 +22,7 @@ function streamCacheKey(providerId: string, title: string, episode: number) {
 }
 
 // Default installed providers for out-of-the-box streaming
-const DEFAULT_PREINSTALLED: Array<Partial<InstalledProvider> & { id: string }> = [
-  { id: 'anikoto', isEnabled: true, isDefault: true },
-  { id: 'hianime', isEnabled: true },
-  { id: 'fourkhdhub', isEnabled: true },
-  { id: 'hdhub4u', isEnabled: true },
-  { id: 'multimovies', isEnabled: true },
-];
+const DEFAULT_PREINSTALLED: Array<Partial<InstalledProvider> & { id: string }> = [];
 
 interface ProviderContextValue {
   availableProviders: ZangetsuSource[];
@@ -40,7 +34,7 @@ interface ProviderContextValue {
   uninstallProvider: (providerId: string) => void;
   toggleProvider: (providerId: string) => void;
   setDefaultProvider: (providerId: string) => void;
-  addCustomRepo: (url: string) => Promise<boolean>;
+  addCustomRepo: (url: string) => Promise<{ ok: boolean; error?: string }>;
   removeCustomRepo: (url: string) => void;
   searchAcrossProviders: (
     query: string,
@@ -73,54 +67,97 @@ export const ProviderProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [manifestInfo, setManifestInfo] = useState<ZangetsuManifest | null>(null);
   const [isLoadingManifest, setIsLoadingManifest] = useState(true);
   const [customRepos, setCustomRepos] = useState<string[]>([]);
+  const catalogRef = useRef<{ installed: InstalledProvider[]; available: ZangetsuSource[] }>({
+    installed: [],
+    available: [],
+  });
 
-  // Load custom repos and installed extensions from localStorage on mount
   useEffect(() => {
-    try {
-      const storedRepos = localStorage.getItem(STORAGE_KEY_CUSTOM_REPOS);
-      if (storedRepos) {
-        setCustomRepos(JSON.parse(storedRepos));
-      }
-    } catch (e) {
-      console.warn('Failed to parse custom repos from storage', e);
-    }
-  }, []);
+    catalogRef.current = { installed: installedProviders, available: availableProviders };
+  }, [installedProviders, availableProviders]);
 
-  // Fetch available providers from manifest
+  // Load the official manifest, then every saved repository, and refresh installed scripts.
   useEffect(() => {
     let isMounted = true;
     setIsLoadingManifest(true);
 
-    fetch('/api/providers/manifest')
-      .then((res) => res.json())
-      .then((manifest: ZangetsuManifest) => {
-        if (!isMounted) return;
-        setManifestInfo(manifest);
-        setAvailableProviders(manifest.sources || []);
+    const readRepos = (): string[] => {
+      try {
+        const storedRepos = localStorage.getItem(STORAGE_KEY_CUSTOM_REPOS);
+        const parsed = storedRepos ? JSON.parse(storedRepos) : [];
+        return Array.isArray(parsed) ? parsed.filter((url) => typeof url === 'string') : [];
+      } catch (e) {
+        console.warn('Failed to parse custom repos from storage', e);
+        return [];
+      }
+    };
 
-        // Load installed providers from storage or bootstrap with defaults
+    const load = async () => {
+      const storedRepos = readRepos();
+      if (isMounted) setCustomRepos(storedRepos);
+
+      const mainRes = await fetch('/api/providers/manifest');
+      const main = (await mainRes.json()) as ZangetsuManifest & { error?: string };
+      let sources: ZangetsuSource[] = Array.isArray(main.sources) ? main.sources : [];
+      const warnings: string[] = [];
+      if (main.manifestError) warnings.push(main.manifestError);
+
+      for (const repo of storedRepos) {
         try {
-          const stored = localStorage.getItem(STORAGE_KEY_INSTALLED);
-          if (stored) {
-            const parsed: InstalledProvider[] = JSON.parse(stored);
-            setInstalledProviders(parsed);
-          } else {
-            // First time launch: pre-install the recommended extensions
-            const initial: InstalledProvider[] = (manifest.sources || [])
-              .filter((s) => DEFAULT_PREINSTALLED.some((p) => p.id === s.id))
-              .map((s) => ({
-                ...s,
-                installedAt: Date.now(),
-                isEnabled: true,
-                isDefault: s.id === 'anikoto',
-              }));
-            setInstalledProviders(initial);
-            localStorage.setItem(STORAGE_KEY_INSTALLED, JSON.stringify(initial));
+          const res = await fetch(`/api/providers/manifest?repoUrl=${encodeURIComponent(repo)}`);
+          const data = await res.json();
+          if (!res.ok || !Array.isArray(data.sources)) {
+            warnings.push(data.error || `Could not reload ${repo}`);
+            continue;
           }
-        } catch (e) {
-          console.warn('Error reading installed providers', e);
+          const existing = new Set(sources.map((source) => source.id));
+          const incoming = (data.sources as ZangetsuSource[]).filter((source) => !existing.has(source.id));
+          sources = [...sources, ...incoming];
+        } catch {
+          warnings.push(`Could not reload ${repo}`);
         }
-      })
+      }
+
+      if (!isMounted) return;
+
+      setManifestInfo({
+        name: main.name || 'Extensions',
+        description: main.description || '',
+        sources,
+        resolvedManifestUrl: main.resolvedManifestUrl,
+        usingFallback: Boolean(main.usingFallback),
+        manifestError: warnings.filter(Boolean).join(' ') || undefined,
+      });
+      setAvailableProviders(sources);
+
+      try {
+        const stored = localStorage.getItem(STORAGE_KEY_INSTALLED);
+        if (stored) {
+          const parsed: InstalledProvider[] = JSON.parse(stored);
+          const synced = parsed
+            .map((provider) => {
+              const fresh = sources.find((source) => source.id === provider.id);
+              if (!fresh) return null; // Provider no longer exists in any manifest
+              return {
+                ...fresh,
+                installedAt: provider.installedAt,
+                isEnabled: provider.isEnabled,
+                isDefault: provider.isDefault,
+              };
+            })
+            .filter((p): p is InstalledProvider => p !== null);
+          setInstalledProviders(synced);
+          localStorage.setItem(STORAGE_KEY_INSTALLED, JSON.stringify(synced));
+        } else {
+          setInstalledProviders([]);
+          localStorage.setItem(STORAGE_KEY_INSTALLED, JSON.stringify([]));
+        }
+      } catch (e) {
+        console.warn('Error reading installed providers', e);
+      }
+    };
+
+    load()
       .catch((err) => console.error('Failed to load manifest', err))
       .finally(() => {
         if (isMounted) setIsLoadingManifest(false);
@@ -190,45 +227,72 @@ export const ProviderProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const addCustomRepo = useCallback(async (url: string) => {
     try {
       const res = await fetch(`/api/providers/manifest?repoUrl=${encodeURIComponent(url)}`);
-      if (!res.ok) throw new Error('Invalid manifest');
       const data = await res.json();
-      if (!data.sources || !Array.isArray(data.sources)) throw new Error('Missing sources in manifest');
+      if (!res.ok || !Array.isArray(data.sources)) {
+        return {
+          ok: false,
+          error: data.error || 'That repository did not return an extension list.',
+        };
+      }
+
+      const canonical =
+        typeof data.resolvedManifestUrl === 'string' ? data.resolvedManifestUrl : url;
 
       setCustomRepos((prev) => {
-        if (prev.includes(url)) return prev;
-        const next = [...prev, url];
+        if (prev.includes(canonical)) return prev;
+        const next = [...prev, canonical];
         localStorage.setItem(STORAGE_KEY_CUSTOM_REPOS, JSON.stringify(next));
         return next;
       });
 
-      // Merge new sources
       setAvailableProviders((prev) => {
         const existingIds = new Set(prev.map((s) => s.id));
         const newSources = data.sources.filter((s: ZangetsuSource) => !existingIds.has(s.id));
         return [...prev, ...newSources];
       });
 
-      return true;
+      return { ok: true };
     } catch (err) {
       console.error('Failed to add custom repo', err);
-      return false;
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Could not add that repository.',
+      };
     }
   }, []);
 
   const removeCustomRepo = useCallback((url: string) => {
     setCustomRepos((prev) => {
-      const next = prev.filter((r) => r !== url);
+      const next = prev.filter((repo) => repo !== url);
       localStorage.setItem(STORAGE_KEY_CUSTOM_REPOS, JSON.stringify(next));
       return next;
+    });
+    setAvailableProviders((prev) => prev.filter((source) => source.customRepoUrl !== url));
+    setInstalledProviders((prev) => {
+      const updated = prev.filter((provider) => provider.customRepoUrl !== url);
+      try {
+        localStorage.setItem(STORAGE_KEY_INSTALLED, JSON.stringify(updated));
+      } catch (e) {
+        console.warn('Failed to persist installed providers', e);
+      }
+      return updated;
     });
   }, []);
 
   const executeProvider = useCallback(
     async (providerId: string, method: string, args: any[] = []) => {
+      const known =
+        catalogRef.current.installed.find((provider) => provider.id === providerId) ||
+        catalogRef.current.available.find((provider) => provider.id === providerId);
       const res = await fetch('/api/providers/execute', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ providerId, method, args }),
+        body: JSON.stringify({
+          providerId,
+          method,
+          args,
+          repoUrl: known?.customRepoUrl,
+        }),
       });
       const data = await res.json();
       if (!data.success) {

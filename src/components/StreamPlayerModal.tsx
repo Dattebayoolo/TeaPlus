@@ -120,7 +120,15 @@ export const StreamPlayerModal: React.FC<StreamPlayerModalProps> = ({
 
   // Stream resolution effect for the currently selected extension
   useEffect(() => {
-    if (!isOpen || !media || !selectedProviderId) return;
+    if (!isOpen || !media) return;
+
+    if (enabledExtensions.length === 0) {
+      setIsLoading(false);
+      setStatusMessage('No extensions added. Please install or enable extensions to start watching.');
+      return;
+    }
+
+    if (!selectedProviderId) return;
 
     let isMounted = true;
     setIsLoading(true);

@@ -77,6 +77,17 @@ const genreDropdownItems = [
   },
 ] as const;
 
+const MEMBERSHIP_STORAGE_KEY = 'teaplus_membership';
+const MEMBERSHIP_EVENT = 'teaplus-membership-change';
+
+const readMembershipStatus = (): boolean => {
+  try {
+    return window.localStorage.getItem(MEMBERSHIP_STORAGE_KEY) === 'vip';
+  } catch {
+    return false;
+  }
+};
+
 interface NavbarProps {
   searchQuery?: string;
   onSearchChange?: (q: string) => void;
@@ -119,9 +130,50 @@ export const Navbar: React.FC<NavbarProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Global keyboard shortcut to open search modal (Ctrl+K, Cmd+K, or '/')
+  // Sync membership status with localStorage and cross-component/tab events
+  useEffect(() => {
+    setIsSubscribed(readMembershipStatus());
+
+    const syncMembership = () => {
+      setIsSubscribed(readMembershipStatus());
+    };
+
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === null || e.key === MEMBERSHIP_STORAGE_KEY) {
+        syncMembership();
+      }
+    };
+
+    window.addEventListener(MEMBERSHIP_EVENT, syncMembership);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener(MEMBERSHIP_EVENT, syncMembership);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, []);
+
+  const updateMembership = (nextSubscribed: boolean) => {
+    setIsSubscribed(nextSubscribed);
+    try {
+      window.localStorage.setItem(
+        MEMBERSHIP_STORAGE_KEY,
+        nextSubscribed ? 'vip' : 'standard'
+      );
+    } catch {
+      // Ignore storage quota / private-mode errors
+    }
+    window.dispatchEvent(new Event(MEMBERSHIP_EVENT));
+  };
+
+  // Global keyboard shortcut to open search modal (Ctrl+K, Cmd+K, or '/') and Escape menus
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowProfileMenu(false);
+        setShowGenresMenu(false);
+        return;
+      }
+
       const activeEl = document.activeElement as HTMLElement;
       const isInput =
         activeEl &&
@@ -147,9 +199,10 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const navLinks: { href: string; label: string; badge?: number; isNew?: boolean }[] = [
     { href: '/', label: 'Home' },
+    { href: '/browse', label: 'Browse' },
     { href: '/movies', label: 'Movies' },
     { href: '/tv', label: 'TV Shows' },
-    { href: '/anime', label: 'Anime', isNew: true },
+    { href: '/anime', label: 'Anime' },
   ];
 
   return (
@@ -259,6 +312,8 @@ export const Navbar: React.FC<NavbarProps> = ({
               }}
               title="Profile & Settings"
               aria-label="Profile"
+              aria-haspopup="menu"
+              aria-expanded={showProfileMenu}
               type="button"
             >
               <div className="avatar-circle">
@@ -298,7 +353,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <button
                     type="button"
                     className="tier-toggle-btn"
-                    onClick={() => setIsSubscribed(!isSubscribed)}
+                    onClick={() => updateMembership(!isSubscribed)}
                     title={isSubscribed ? 'Active membership' : 'Upgrade membership'}
                   >
                     {isSubscribed ? 'Active' : 'Upgrade'}
@@ -333,23 +388,23 @@ export const Navbar: React.FC<NavbarProps> = ({
                     )}
                   </Link>
 
-                  <button
+                  <Link
+                    href="/providers"
                     className="dropdown-item profile-nav-item"
                     onClick={() => setShowProfileMenu(false)}
-                    type="button"
                   >
                     <SettingsIcon size={17} className="profile-nav-icon" />
                     <span className="item-label">Account &amp; Settings</span>
-                  </button>
+                  </Link>
 
-                  <button
+                  <Link
+                    href="/#faq"
                     className="dropdown-item profile-nav-item"
                     onClick={() => setShowProfileMenu(false)}
-                    type="button"
                   >
                     <HelpIcon size={17} className="profile-nav-icon" />
                     <span className="item-label">Help &amp; Support</span>
-                  </button>
+                  </Link>
                 </div>
 
                 <div className="menu-divider" />
@@ -357,7 +412,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                 {/* Sign out */}
                 <button
                   className="dropdown-item profile-nav-item sign-out-item"
-                  onClick={() => setShowProfileMenu(false)}
+                  onClick={() => {
+                    updateMembership(false);
+                    setShowProfileMenu(false);
+                  }}
                   type="button"
                 >
                   <LogoutIcon size={17} className="profile-nav-icon" />
@@ -370,7 +428,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Join Tea+ CTA — v0.2 gradient */}
           <button
             className={`join-prime-btn${isSubscribed ? ' subscribed' : ''}`}
-            onClick={() => setIsSubscribed(!isSubscribed)}
+            onClick={() => updateMembership(!isSubscribed)}
             type="button"
           >
             {isSubscribed ? (

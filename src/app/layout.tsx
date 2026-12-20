@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Outfit } from 'next/font/google';
 import './globals.css';
+import '@/styles/m3-expressive.css';
 import { WatchlistProvider } from '@/context/WatchlistContext';
 import { LanguageProvider } from '@/context/LanguageContext';
 import { ProviderProvider } from '@/context/ProviderContext';

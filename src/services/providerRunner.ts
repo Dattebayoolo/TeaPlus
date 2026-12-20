@@ -5,7 +5,6 @@ import vm from 'node:vm';
 import type { ZangetsuManifest, ZangetsuSource } from '@/types/provider';
 
 const DEFAULT_REPO_RAW = 'https://raw.githubusercontent.com/Spyou/zangetsu-providers/main';
-const DEFAULT_MANIFEST_URL = `${DEFAULT_REPO_RAW}/index.json`;
 
 // ── Timeouts & Limits ─────────────────────────────────────────────────────────
 /** Per-HTTP-request timeout inside provider sandbox */
@@ -52,114 +51,12 @@ function setBoundedCache<K, V>(cache: Map<K, V>, key: K, value: V, maxSize = MAX
   cache.set(key, value);
 }
 
-// Fallback hardcoded manifest (used ONLY when default manifest fails)
+// ── Fallback ──────────────────────────────────────────────────────────────────
+// Fallback manifest is now empty to prioritize the Extension Repository system.
 export const FALLBACK_MANIFEST: ZangetsuManifest = {
-  name: 'Zangetsu Providers',
-  description:
-    'Streaming sources for movies, series, and anime from the official Zangetsu repository.',
-  sources: [
-    {
-      id: 'anikoto',
-      name: 'AniKoto',
-      version: '1.0.8',
-      type: 'anime',
-      lang: 'en',
-      file: 'providers/anikoto.js',
-      logo: 'https://raw.githubusercontent.com/Spyou/zangetsu-providers/main/icons/anikoto.png',
-      nsfw: false,
-      description:
-        'High-speed anime streaming with Sub and Dub, multiple subtitle tracks and fast HLS playback.',
-    },
-    {
-      id: 'hianime',
-      name: 'HiAnime',
-      version: '1.2.2',
-      type: 'anime',
-      lang: 'en',
-      file: 'providers/hianime.js',
-      logo: 'https://raw.githubusercontent.com/Spyou/zangetsu-providers/main/icons/hianime.png',
-      nsfw: false,
-      description: 'Extensive anime catalogue with HD streaming, subbed and dubbed releases.',
-    },
-    {
-      id: 'fourkhdhub',
-      name: '4K HDHub',
-      version: '1.0.6',
-      type: 'movie',
-      lang: 'en',
-      file: 'providers/fourkhdhub.js',
-      logo: 'https://raw.githubusercontent.com/Spyou/zangetsu-providers/main/icons/fourkhdhub.png',
-      nsfw: false,
-      description: 'Movies and TV series up to 2160p 4K HDR quality with clean streams.',
-    },
-    {
-      id: 'hdhub4u',
-      name: 'HDHub4u',
-      version: '1.2.4',
-      type: 'movie',
-      lang: 'en',
-      file: 'providers/hdhub4u.js',
-      logo: 'https://raw.githubusercontent.com/Spyou/zangetsu-providers/main/icons/hdhub4u.png',
-      nsfw: false,
-      description: 'Hollywood and international blockbusters with high-speed direct streams.',
-    },
-    {
-      id: 'uhdmovies',
-      name: 'UHD Movies',
-      version: '1.0.3',
-      type: 'movie',
-      lang: 'en',
-      file: 'providers/uhdmovies.js',
-      logo: 'https://raw.githubusercontent.com/Spyou/zangetsu-providers/main/icons/uhdmovies.png',
-      nsfw: false,
-      description: 'Movies and series with high-bitrate video streams and dual audio options.',
-    },
-    {
-      id: 'vegamovies',
-      name: 'VegaMovies',
-      version: '1.0.4',
-      type: 'movie',
-      lang: 'hi',
-      file: 'providers/vegamovies.js',
-      logo: 'https://raw.githubusercontent.com/Spyou/zangetsu-providers/main/icons/vegamovies.png',
-      nsfw: false,
-      description: 'International and Bollywood cinema releases with multi-quality resolution.',
-    },
-    {
-      id: 'multimovies',
-      name: 'MultiMovies',
-      version: '1.0.3',
-      type: 'movie',
-      lang: 'hi',
-      file: 'providers/multimovies.js',
-      logo: 'https://raw.githubusercontent.com/Spyou/zangetsu-providers/main/icons/multimovies.png',
-      nsfw: false,
-      description: 'Direct HLS video streaming for movies and select TV series.',
-    },
-    {
-      id: 'animecube',
-      name: 'AnimeCube',
-      version: '1.0.5',
-      type: 'anime',
-      lang: 'zh',
-      file: 'providers/animecube.js',
-      logo: 'https://raw.githubusercontent.com/Spyou/zangetsu-providers/main/icons/animecube.png',
-      nsfw: false,
-      description: 'Comprehensive Asian anime and animation streaming repository.',
-    },
-    {
-      id: 'torbox',
-      name: 'TorBox',
-      version: '1.0.0',
-      type: 'movie',
-      lang: 'en',
-      file: 'providers/torbox.js',
-      logo: 'https://raw.githubusercontent.com/Spyou/zangetsu-providers/main/icons/torbox.png',
-      nsfw: false,
-      description:
-        'High-speed cached debrid streaming for movies and series via Torrentio discovery.',
-    },
-  ],
+  name: 'Extensions Hub',
+  description: 'Dynamic extensions repository for streaming scrapers.',
+  sources: [],
 };
 
 // ── SSRF & URL Validation ─────────────────────────────────────────────────────
@@ -373,7 +270,7 @@ export async function safeFetch(
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 /** Race a promise against a rejection timeout and always clear the timer. */
-function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeoutPromise = new Promise<T>((_, reject) => {
     timer = setTimeout(() => reject(new Error(`Timeout (${ms}ms) [${label}]`)), ms);
@@ -387,72 +284,205 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
 
 // ── Manifest ──────────────────────────────────────────────────────────────────
 
-export async function getManifest(customRepoUrl?: string): Promise<ZangetsuManifest> {
-  if (!customRepoUrl && cachedManifest && Date.now() - cachedManifest.timestamp < CACHE_TTL) {
-    return cachedManifest.data;
+export interface ManifestLoad {
+  manifest: ZangetsuManifest;
+  manifestUrl: string;
+  usingFallback: boolean;
+  error?: string;
+}
+
+function describeFetchError(err: unknown): string {
+  const cause = (err as { cause?: { code?: string; message?: string } })?.cause;
+  const code = cause?.code;
+  if (code === 'SELF_SIGNED_CERT_IN_CHAIN' || code === 'UNABLE_TO_VERIFY_LEAF_SIGNATURE') {
+    return 'The repository certificate was rejected by this computer’s trust store.';
+  }
+  if (err instanceof Error && err.message) return err.message;
+  return 'Could not download the repository.';
+}
+
+/**
+ * Turn a GitHub repo page, tree link, blob link, or raw file URL into manifest URLs.
+ * A plain repository is tried on `main`, then `master`.
+ */
+export function manifestCandidates(rawInput: string): string[] {
+  const input = rawInput.trim();
+  let parsed: URL;
+  try {
+    parsed = new URL(input);
+  } catch {
+    throw new Error('Enter a full https URL for the repository.');
+  }
+  if (parsed.protocol !== 'https:') {
+    throw new Error('Repository URLs must use https.');
   }
 
-  const url = customRepoUrl || DEFAULT_MANIFEST_URL;
-
-  try {
-    await assertSafeRemoteUrl(url, false);
-
-    const res = await withTimeout(
-      safeFetch(
-        url,
-        {
-          headers: { 'User-Agent': 'TeaPlus-ProviderClient/1.0', Accept: 'application/json' },
-          next: customRepoUrl ? { revalidate: 0 } : { revalidate: 1800 },
-        },
-        { allowHttp: false }
-      ),
-      10_000,
-      'getManifest'
-    );
-
-    if (!res.ok) {
-      if (customRepoUrl) {
-        throw new Error(`Failed to fetch custom manifest (HTTP ${res.status})`);
+  const host = parsed.hostname.toLowerCase();
+  const parts = parsed.pathname
+    .split('/')
+    .filter(Boolean)
+    .map((part) => {
+      try {
+        return decodeURIComponent(part);
+      } catch {
+        return part;
       }
-      console.warn(`Failed to fetch manifest from ${url}, using fallback.`);
-      return FALLBACK_MANIFEST;
-    }
-
-    const data = (await res.json()) as ZangetsuManifest;
-    if (!data || !Array.isArray(data.sources)) {
-      throw new Error('Invalid manifest format: missing sources array');
-    }
-
-    const baseUrl = url.substring(0, url.lastIndexOf('/'));
-    data.sources = data.sources.map((s) => {
-      const rawLogo = typeof s.logo === 'string' ? s.logo : '';
-      const resolvedLogo = rawLogo?.startsWith('http')
-        ? rawLogo
-        : rawLogo
-          ? `${baseUrl}/${rawLogo.replace(/^\//, '')}`
-          : '';
-      return {
-        ...s,
-        logo: resolvedLogo,
-        sourceRepo: customRepoUrl || 'https://github.com/Spyou/zangetsu-providers',
-        description:
-          s.description ||
-          FALLBACK_MANIFEST.sources.find((fs) => fs.id === s.id)?.description ||
-          `${s.name} ${s.type} streaming extension.`,
-      };
     });
 
-    if (!customRepoUrl) {
-      cachedManifest = { data, timestamp: Date.now() };
+  if (host === 'github.com') {
+    if (parts.length < 2) {
+      throw new Error('That GitHub URL is missing an owner and repository name.');
     }
-    return data;
-  } catch (err) {
-    if (customRepoUrl) {
-      throw err instanceof Error ? err : new Error('Failed to load custom manifest');
+    const [owner, repoRaw, kind, branch, ...rest] = parts;
+    const repo = repoRaw.replace(/\.git$/i, '');
+    
+    // If it's already a raw URL or points to index.json, use it
+    if (parsed.hostname === 'raw.githubusercontent.com') {
+      return [input];
     }
-    console.warn('Error fetching manifest, returning fallback:', err);
-    return FALLBACK_MANIFEST;
+
+    if ((kind === 'blob' || kind === 'tree') && branch) {
+      const path =
+        kind === 'blob'
+          ? rest.join('/')
+          : [...rest, 'index.json'].join('/');
+      
+      // If the path doesn't end in .json, assume it's a folder containing index.json
+      const finalPath = path.endsWith('.json') ? path : `${path.replace(/\/$/, '')}/index.json`;
+      
+      return [`https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${finalPath}`];
+    }
+    
+    // For a base repo URL, try common default branches and the root index.json
+    return ['main', 'master', 'dev'].map(
+      (defaultBranch) =>
+        `https://raw.githubusercontent.com/${owner}/${repo}/${defaultBranch}/index.json`
+    );
   }
+
+  // Handle Codeberg / Gitea / Custom Git hosts (simplistic approach)
+  if (host === 'codeberg.org') {
+    const [owner, repo] = parts;
+    return [`https://codeberg.org/${owner}/${repo}/raw/branch/main/index.json`];
+  }
+
+  const asString = parsed.toString();
+  if (asString.endsWith('.json')) return [asString];
+  return [`${asString.replace(/\/$/, '')}/index.json`];
+}
+
+async function fetchManifestDocument(url: string, isCustom: boolean): Promise<ZangetsuManifest> {
+  await assertSafeRemoteUrl(url, false);
+
+  const res = await withTimeout(
+    safeFetch(
+      url,
+      {
+        headers: { 'User-Agent': 'TeaPlus-ProviderClient/1.0', Accept: 'application/json' },
+        next: isCustom ? { revalidate: 0 } : { revalidate: 1800 },
+      },
+      { allowHttp: false }
+    ),
+    10_000,
+    'getManifest'
+  );
+
+  if (!res.ok) {
+    throw new Error(`Failed to fetch manifest from ${url} (HTTP ${res.status})`);
+  }
+
+  const data = (await res.json()) as ZangetsuManifest;
+  if (!data || !Array.isArray(data.sources)) {
+    throw new Error('Invalid manifest format: missing sources array');
+  }
+
+  const baseUrl = url.substring(0, url.lastIndexOf('/'));
+  data.sources = data.sources.map((source) => {
+    const rawLogo = typeof source.logo === 'string' ? source.logo : '';
+    const resolvedLogo = rawLogo.startsWith('http')
+      ? rawLogo
+      : rawLogo
+        ? `${baseUrl}/${rawLogo.replace(/^\//, '')}`
+        : '';
+        
+    let fileUrl = source.file;
+    if (!fileUrl.startsWith('http')) {
+      fileUrl = `${baseUrl}/${fileUrl.replace(/^\//, '')}`;
+    }
+
+    return {
+      ...source,
+      logo: resolvedLogo,
+      file: fileUrl, // Ensure file URL is fully resolved
+      sourceRepo: isCustom ? url : 'https://github.com/Spyou/zangetsu-providers',
+      customRepoUrl: isCustom ? url : undefined,
+      description:
+        source.description ||
+        FALLBACK_MANIFEST.sources.find((item) => item.id === source.id)?.description ||
+        `${source.name} ${source.type} streaming extension.`,
+    };
+  });
+  data.resolvedManifestUrl = url;
+  return data;
+}
+
+function shouldTryNextCandidate(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : '';
+  return /HTTP 404|Invalid manifest format|Unexpected token|not valid JSON/i.test(message);
+}
+
+export async function loadManifest(customRepoUrl?: string): Promise<ManifestLoad> {
+  if (!customRepoUrl && cachedManifest && Date.now() - cachedManifest.timestamp < CACHE_TTL) {
+    return {
+      manifest: cachedManifest.data,
+      manifestUrl: cachedManifest.data.resolvedManifestUrl || '',
+      usingFallback: false,
+    };
+  }
+
+  // If no customRepoUrl is provided and we are not using the official repo as a hardcoded default anymore,
+  // we just return the fallback (empty) manifest unless a specific repo is requested.
+  if (!customRepoUrl) {
+    return {
+      manifest: FALLBACK_MANIFEST,
+      manifestUrl: '',
+      usingFallback: true,
+    };
+  }
+
+  const candidates = manifestCandidates(customRepoUrl);
+  let lastError: unknown;
+
+  for (const url of candidates) {
+    try {
+      const manifest = await fetchManifestDocument(url, Boolean(customRepoUrl));
+      if (!customRepoUrl) {
+        cachedManifest = { data: manifest, timestamp: Date.now() };
+      }
+      return { manifest, manifestUrl: url, usingFallback: false };
+    } catch (err) {
+      lastError = err;
+      if (customRepoUrl && shouldTryNextCandidate(err)) continue;
+      break;
+    }
+  }
+
+  const error = describeFetchError(lastError);
+  if (customRepoUrl) {
+    throw new Error(error);
+  }
+
+  console.warn('Error fetching manifest, returning fallback:', lastError);
+  return {
+    manifest: { ...FALLBACK_MANIFEST, usingFallback: true, manifestError: error },
+    manifestUrl: '',
+    usingFallback: true,
+    error,
+  };
+}
+
+export async function getManifest(customRepoUrl?: string): Promise<ZangetsuManifest> {
+  return (await loadManifest(customRepoUrl)).manifest;
 }
 
 // ── Script download ───────────────────────────────────────────────────────────
@@ -576,6 +606,68 @@ function buildProviderFunctions(
     if (level === 'error') console.error(`[${_src}]`, ...logArgs);
   };
 
+  /**
+   * Native video extractor helper.
+   * Supports common embed types (RabbitStream, MegaCloud, DoodStream, etc.)
+   */
+  host.__extractVideo = async function (_src: string, url: string, type?: string, opts: any = {}) {
+    const targetUrl = String(url);
+    await assertSafeRemoteUrl(targetUrl, true);
+
+    // RabbitStream / MegaCloud / Dokicloud often share the same extraction logic
+    if (type === 'rabbit' || type === 'megacloud' || targetUrl.includes('megacloud.tv') || targetUrl.includes('dokicloud.one') || targetUrl.includes('rabbitstream.net')) {
+      try {
+        // Basic extraction for Rabbit/Mega: fetch the embed and look for sources
+        const res = await host.__fetch(_src, targetUrl, { headers: opts.headers });
+        const html = res.body;
+        
+        // This is a simplified version. Real RabbitStream extraction involves 
+        // complex key exchanges and decryption. 
+        // We'll provide a placeholder or try to find common patterns.
+        const match = html.match(/sources:\s*(\[.*?\])/);
+        if (match) {
+          return JSON.parse(match[1]);
+        }
+        
+        // If not found in HTML, it might be in a separate JSON call
+        const idMatch = targetUrl.match(/embed-\d+\/([^?#]+)/);
+        if (idMatch) {
+          const id = idMatch[1];
+          const apiUrl = targetUrl.includes('megacloud') 
+            ? `https://megacloud.tv/embed-2/ajax/e-1/getSources?id=${id}`
+            : `https://rabbitstream.net/ajax/v2/embed-4/getSources?id=${id}`;
+          
+          const apiRes = await host.__fetch(_src, apiUrl, { 
+            headers: { 'X-Requested-With': 'XMLHttpRequest', 'Referer': targetUrl } 
+          });
+          return JSON.parse(apiRes.body);
+        }
+      } catch (err) {
+        console.warn(`[${_src}] Rabbit/Mega extraction failed:`, err);
+      }
+    }
+
+    // DoodStream
+    if (type === 'dood' || targetUrl.includes('dood')) {
+      try {
+        const res = await host.__fetch(_src, targetUrl);
+        const html = res.body;
+        const md = html.match(/\?token=([^&"']+)/);
+        const pass = html.match(/\/pass_md5\/([^"']+)/);
+        if (md && pass) {
+          const passUrl = `https://d0000d.com/pass_md5/${pass[1]}`;
+          const passRes = await host.__fetch(_src, passUrl, { headers: { 'Referer': targetUrl } });
+          const finalUrl = `${passRes.body}${Math.random().toString(36).substring(2)}?token=${md[1]}&expiry=${Date.now()}`;
+          return [{ url: finalUrl, quality: 'Auto', container: 'mp4' }];
+        }
+      } catch (err) {
+        console.warn(`[${_src}] DoodStream extraction failed:`, err);
+      }
+    }
+
+    return Promise.reject(`Extraction for type "${type || 'unknown'}" is not yet fully implemented or supported for URL: ${targetUrl}`);
+  };
+
   host.htmlText = (html: string) => {
     if (!html) return '';
     return String(html)
@@ -591,6 +683,48 @@ function buildProviderFunctions(
       .replace(/&apos;/g, "'")
       .replace(/\s+/g, ' ')
       .trim();
+  };
+
+  /**
+   * Extremely lightweight "Cheerio-lite" parser using Regex.
+   * Scrapers need to find links, images, and text inside tags.
+   */
+  host.loadHtml = (html: string) => {
+    const s = String(html);
+    return {
+      find: (selector: string) => {
+        // Very basic selector support: tag, .class, #id
+        let regex: RegExp;
+        if (selector.startsWith('.')) {
+          regex = new RegExp(`<\\w+[^>]*class=["'][^"']*${selector.substring(1)}[^"']*["'][^>]*>([\\s\\S]*?)<\\/\\w+>`, 'gi');
+        } else if (selector.startsWith('#')) {
+          regex = new RegExp(`<\\w+[^>]*id=["']${selector.substring(1)}["'][^>]*>([\\s\\S]*?)<\\/\\w+>`, 'gi');
+        } else {
+          regex = new RegExp(`<${selector}[^>]*>([\\s\\S]*?)<\\/${selector}>`, 'gi');
+        }
+        
+        const results: any[] = [];
+        let match;
+        while ((match = regex.exec(s)) !== null) {
+          const content = match[1];
+          const fullTag = match[0];
+          results.push({
+            text: () => host.htmlText(content),
+            html: () => content,
+            attr: (name: string) => {
+              const attrMatch = fullTag.match(new RegExp(`${name}=["']([^"']*)["']`, 'i'));
+              return attrMatch ? attrMatch[1] : null;
+            }
+          });
+        }
+        
+        const api = results as any;
+        api.first = () => results[0] || { text: () => '', html: () => '', attr: () => null };
+        api.attr = (name: string) => api.first().attr(name);
+        api.text = () => api.first().text();
+        return api;
+      }
+    };
   };
 
   host.absUrl = (href: string, base: string) => {
@@ -669,9 +803,33 @@ function buildProviderFunctions(
       const d = nodeCrypto.createDecipheriv('aes-256-ctr', key, ctr);
       return Buffer.concat([d.update(data), d.final()]).toString('utf8');
     } catch (err: any) {
-      throw new Error(`AES decryption failed: ${err?.message || 'invalid input'}`);
+      throw new Error(`AES-CTR decryption failed: ${err?.message || 'invalid input'}`);
     }
   };
+
+  host.aesCbcDecrypt = async (opts: { keyHex: string; ivHex: string; dataB64: string }) => {
+    try {
+      if (
+        !opts ||
+        typeof opts.keyHex !== 'string' ||
+        typeof opts.ivHex !== 'string' ||
+        typeof opts.dataB64 !== 'string'
+      ) {
+        throw new Error('Invalid AES-CBC parameters');
+      }
+      const key = Buffer.from(opts.keyHex, 'hex');
+      const iv = Buffer.from(opts.ivHex, 'hex');
+      const data = Buffer.from(opts.dataB64, 'base64');
+      const d = nodeCrypto.createDecipheriv('aes-256-cbc', key, iv);
+      d.setAutoPadding(true);
+      return Buffer.concat([d.update(data), d.final()]).toString('utf8');
+    } catch (err: any) {
+      throw new Error(`AES-CBC decryption failed: ${err?.message || 'invalid input'}`);
+    }
+  };
+
+  host.md5Hex = (message: string) =>
+    nodeCrypto.createHash('md5').update(String(message)).digest('hex');
 
   host.base64ToBytes = (b64: string) => Array.from(Buffer.from(String(b64), 'base64'));
   host.bytesToHex = (bytes: number[]) => Buffer.from(bytes).toString('hex');
@@ -679,7 +837,7 @@ function buildProviderFunctions(
 
   const wrapped = `(function() {
     var fetch = function(u, o) { return __fetch(__SOURCE_ID, u, o); };
-    var extractVideo = function() { return Promise.reject('Not supported'); };
+    var extractVideo = function(u, t, o) { return __extractVideo(__SOURCE_ID, u, t, o); };
     var console = {
       log:   function() { __console(__SOURCE_ID, 'log',   Array.from(arguments)); },
       warn:  function() { __console(__SOURCE_ID, 'warn',  Array.from(arguments)); },
@@ -732,7 +890,9 @@ export async function executeProviderMethod(
 
   const manifest = await getManifest(customRepoUrl);
   const source = manifest.sources.find((s) => s.id === providerId);
-  if (!source) throw new Error(`Provider "${providerId}" not found in manifest.`);
+  if (!source) {
+    throw new Error('No extensions added. Please install extensions from the Extensions Manager.');
+  }
 
   const code = await getProviderScript(source, customRepoUrl);
   const provider = buildProviderFunctions(providerId, source.version, code, customRepoUrl);

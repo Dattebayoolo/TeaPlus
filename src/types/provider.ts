@@ -18,6 +18,11 @@ export interface ZangetsuManifest {
   name: string;
   description: string;
   sources: ZangetsuSource[];
+  /** Manifest URL that actually responded, after GitHub links are resolved. */
+  resolvedManifestUrl?: string;
+  /** True when the live repository could not be downloaded and the built-in list was used. */
+  usingFallback?: boolean;
+  manifestError?: string;
 }
 
 export interface InstalledProvider extends ZangetsuSource {

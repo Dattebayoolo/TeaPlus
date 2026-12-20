@@ -18,7 +18,7 @@ export const Footer: React.FC<FooterProps> = ({ onSeeMore }) => {
       {/* Optional Central "See more" button if provided */}
       {onSeeMore && (
         <div className="footer-see-more-wrapper">
-          <button className="see-more-center-btn" onClick={onSeeMore}>
+          <button type="button" className="see-more-center-btn" onClick={onSeeMore}>
             See more
           </button>
         </div>
@@ -30,7 +30,8 @@ export const Footer: React.FC<FooterProps> = ({ onSeeMore }) => {
           <div className="footer-brand-col">
             <ToggleBoxLogo height={28} className="footer-logo" />
             <p className="footer-tagline">
-              Cinematic streaming entertainment. Watch blockbuster movies and original series in 4K HDR.
+              Cinematic streaming entertainment. Watch blockbuster movies and original series in 4K
+              HDR.
             </p>
           </div>
 
@@ -48,6 +49,9 @@ export const Footer: React.FC<FooterProps> = ({ onSeeMore }) => {
                 <Link href="/">Home</Link>
               </li>
               <li>
+                <Link href="/browse">Browse Catalog</Link>
+              </li>
+              <li>
                 <Link href="/movies">Movies</Link>
               </li>
               <li>
@@ -57,7 +61,7 @@ export const Footer: React.FC<FooterProps> = ({ onSeeMore }) => {
                 <Link href="/mystuff">My Stuff (Watchlist)</Link>
               </li>
               <li>
-                <a href="/#top-10">Top 10 in Pakistan</a>
+                <Link href="/browse#top-10">Top 10 Today</Link>
               </li>
             </ul>
           </div>
@@ -78,7 +82,7 @@ export const Footer: React.FC<FooterProps> = ({ onSeeMore }) => {
                 <Link href="/tv">Mystery & Thriller TV</Link>
               </li>
               <li>
-                <Link href="/tv">Anime & Animation</Link>
+                <Link href="/anime">Anime & Animation</Link>
               </li>
             </ul>
           </div>
@@ -108,19 +112,19 @@ export const Footer: React.FC<FooterProps> = ({ onSeeMore }) => {
             <h4 className="footer-col-title">Help & Support</h4>
             <ul className="footer-nav-list">
               <li>
-                <a href="#help">Account & Billing</a>
+                <Link href="/#plans">Account & Billing</Link>
               </li>
               <li>
-                <a href="#devices">Supported Devices</a>
+                <Link href="/#watch">How watching works</Link>
               </li>
               <li>
-                <a href="#speed">Network Speed Test</a>
+                <Link href="/providers">Providers & Extensions</Link>
               </li>
               <li>
-                <a href="#feedback">Send Us Feedback</a>
+                <Link href="/#faq">Help & FAQ</Link>
               </li>
               <li>
-                <a href="#contact">Contact Support</a>
+                <Link href="/mystuff">My Watchlist</Link>
               </li>
             </ul>
           </div>
@@ -129,21 +133,21 @@ export const Footer: React.FC<FooterProps> = ({ onSeeMore }) => {
         {/* Bottom Tier: Legal & Attribution Strip */}
         <div className="footer-bottom-strip">
           <nav className="footer-legal-links" aria-label="Legal">
-            <a href="#terms" className="footer-legal-link">
-              Terms and Privacy Notice
-            </a>
+            <Link href="/#plans" className="footer-legal-link">
+              Plans &amp; Terms
+            </Link>
             <span className="footer-dot-sep" aria-hidden="true" />
-            <a href="#feedback" className="footer-legal-link">
-              Send us feedback
-            </a>
+            <Link href="/browse" className="footer-legal-link">
+              Browse Catalog
+            </Link>
             <span className="footer-dot-sep" aria-hidden="true" />
-            <a href="#help" className="footer-legal-link">
+            <Link href="/#faq" className="footer-legal-link">
               Help
-            </a>
+            </Link>
             <span className="footer-dot-sep" aria-hidden="true" />
-            <a href="#cookies" className="footer-legal-link">
-              Cookie Preferences
-            </a>
+            <Link href="/providers" className="footer-legal-link">
+              Extension Settings
+            </Link>
           </nav>
 
           <div className="footer-meta-row">
