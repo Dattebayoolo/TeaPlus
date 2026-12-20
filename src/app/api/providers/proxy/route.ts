@@ -1,213 +1,172 @@
 import { NextResponse } from 'next/server';
+import { safeFetch } from '@/services/providerRunner';
+
+const MAX_HEADERS_LENGTH = 8_192;
+const MAX_PLAYLIST_BYTES = 2 * 1024 * 1024;
+const MAX_PROXY_DEPTH = 5;
+const SAFE_HEADERS = new Set(['accept', 'accept-language', 'origin', 'referer', 'user-agent']);
+
+function parseHeaders(raw: string | null): Record<string, string> {
+  const headers: Record<string, string> = {
+    accept: '*/*',
+    'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36',
+  };
+  if (!raw) return headers;
+  if (raw.length > MAX_HEADERS_LENGTH) throw new Error('Headers payload too large.');
+
+  const parsed: unknown = JSON.parse(raw);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Headers must be a JSON object.');
+  }
+  const entries = Object.entries(parsed as Record<string, unknown>);
+  if (entries.length > 24) throw new Error('Too many request headers.');
+
+  for (const [name, value] of entries) {
+    const key = name.toLowerCase();
+    // Do not put bearer tokens, cookies, or arbitrary provider headers into
+    // rewritten playlist URLs where they would be visible to the browser.
+    if (!SAFE_HEADERS.has(key)) continue;
+    if (typeof value !== 'string' || value.length > 2_048 || /[\r\n]/.test(value)) {
+      throw new Error(`Invalid forwarded header: ${name}`);
+    }
+    headers[key] = value;
+  }
+  return headers;
+}
+
+function unwrapProxyUrl(input: string, origin: string): string {
+  let current = input;
+  for (let depth = 0; depth < MAX_PROXY_DEPTH; depth += 1) {
+    let parsed: URL;
+    try {
+      parsed = new URL(current, origin);
+    } catch {
+      break;
+    }
+    if (parsed.origin !== origin || parsed.pathname !== '/api/providers/proxy') break;
+    const nested = parsed.searchParams.get('url');
+    if (!nested || nested === current) break;
+    current = nested;
+  }
+  return current;
+}
+
+async function readPlaylist(response: Response): Promise<string> {
+  if (!response.body) return '';
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = '';
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      bytes += value.byteLength;
+      if (bytes > MAX_PLAYLIST_BYTES) {
+        await reader.cancel();
+        throw new Error('Playlist exceeds size limit.');
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    return text + decoder.decode();
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+function proxyChild(url: string, headers: Record<string, string>): string {
+  const params = new URLSearchParams({ url, headers: JSON.stringify(headers) });
+  return `/api/providers/proxy?${params.toString()}`;
+}
+
+function rewritePlaylist(text: string, baseUrl: string, origin: string, headers: Record<string, string>) {
+  return text.split(/\r?\n/).map((line) => {
+    const trimmed = line.trim();
+    if (!trimmed) return line;
+    const rewrite = (uri: string) => {
+      const absolute = new URL(uri, baseUrl);
+      if (absolute.origin === origin && absolute.pathname === '/api/providers/proxy') return uri;
+      return proxyChild(absolute.toString(), headers);
+    };
+    if (trimmed.startsWith('#')) {
+      return line.replace(/URI=(?:"([^"]+)"|'([^']+)'|([^,\s]+))/g,
+        (_match, doubleQuoted: string, singleQuoted: string, bare: string) =>
+          `URI="${rewrite(doubleQuoted || singleQuoted || bare)}"`);
+    }
+    return rewrite(trimmed);
+  }).join('\n');
+}
 
 export async function GET(request: Request) {
+  const requestUrl = new URL(request.url);
+  const requestedUrl = requestUrl.searchParams.get('url');
+  if (!requestedUrl || requestedUrl.length > 8_192) {
+    return new NextResponse('Missing or invalid target URL', { status: 400 });
+  }
+
   try {
-    const { searchParams } = new URL(request.url);
-    let targetUrl = searchParams.get('url');
-    let headersParam = searchParams.get('headers');
-
-    if (!targetUrl) {
-      return new NextResponse('Missing target URL', { status: 400 });
+    const targetUrl = unwrapProxyUrl(requestedUrl, requestUrl.origin);
+    const target = new URL(targetUrl);
+    if (target.protocol !== 'https:' && target.protocol !== 'http:') {
+      return new NextResponse('Only HTTP(S) media sources are supported', { status: 400 });
     }
 
-    const requestOrigin = new URL(request.url).origin;
+    const headers = parseHeaders(requestUrl.searchParams.get('headers'));
+    if (!headers.referer) headers.referer = `${target.origin}/`;
+    if (!headers.origin) headers.origin = target.origin;
 
-    // Iteratively unwrap nested proxy URLs to find the actual remote source
-    // This fixes 502/403 errors when the rewriter or scraper produces nested /api/providers/proxy?url=...
-    let currentTargetUrl = targetUrl;
-    let currentHeadersParam: string | null = null;
+    const range = request.headers.get('range');
+    if (range && /^bytes=\d*-\d*(,\s*\d*-\d*)*$/.test(range)) headers.range = range;
 
-    // Get all headers params as the log shows they can be duplicated
-    const allHeadersParams = searchParams.getAll('headers');
-    if (allHeadersParams.length > 0) {
-      currentHeadersParam = allHeadersParams[allHeadersParams.length - 1]; // Take the last one
+    const upstream = await safeFetch(target.toString(), {
+      method: 'GET',
+      headers,
+      signal: AbortSignal.timeout(20_000),
+    }, { allowHttp: true, maxRedirects: 5, followRedirects: true });
+
+    if (!upstream.ok && upstream.status !== 206) {
+      return new NextResponse('Upstream media request failed', { status: upstream.status });
     }
 
-    for (let i = 0; i < 5; i++) {
-      if (
-        currentTargetUrl.startsWith('/') ||
-        currentTargetUrl.startsWith(requestOrigin) ||
-        currentTargetUrl.includes('/api/providers/proxy')
-      ) {
-        try {
-          const urlObj = new URL(currentTargetUrl, requestOrigin);
-          const nestedUrl = urlObj.searchParams.get('url');
-          
-          // Check for duplicated headers in nested query too
-          const nestedHeaders = urlObj.searchParams.getAll('headers');
-          
-          if (nestedUrl && nestedUrl !== currentTargetUrl) {
-            currentTargetUrl = nestedUrl;
-            if (nestedHeaders.length > 0) {
-              currentHeadersParam = nestedHeaders[nestedHeaders.length - 1];
-            }
-          } else {
-            break;
-          }
-        } catch (e) {
-          break;
-        }
-      } else {
-        break;
-      }
-    }
+    const contentType = (upstream.headers.get('content-type') || '').toLowerCase();
+    const finalUrl = upstream.url || target.toString();
+    const isPlaylist = finalUrl.toLowerCase().includes('.m3u8') ||
+      contentType.includes('mpegurl') || contentType.includes('vnd.apple');
 
-    targetUrl = currentTargetUrl;
-    headersParam = currentHeadersParam;
-
-    // Final sanity check: targetUrl must be absolute and remote
-    if (!targetUrl.startsWith('http')) {
-      return new NextResponse(`Invalid target URL: ${targetUrl}`, { status: 400 });
-    }
-
-    let parsedHeaders: Record<string, string> = {
-      'User-Agent':
-        request.headers.get('user-agent') ||
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
-      Accept: '*/*',
-      'Accept-Language': request.headers.get('accept-language') || 'en-US,en;q=0.9',
-      'Sec-Ch-Ua': '"Not_A Brand";v="8", "Chromium";v="120", "Google Chrome";v="120"',
-      'Sec-Ch-Ua-Mobile': '?0',
-      'Sec-Ch-Ua-Platform': '"Windows"',
-      'Sec-Fetch-Mode': 'no-cors',
-      'Sec-Fetch-Site': 'cross-site',
-      'Sec-Fetch-Dest': 'video',
-    };
-
-    if (headersParam) {
-      try {
-        const extraHeaders = JSON.parse(headersParam);
-        // Normalize keys to lowercase for consistent overriding
-        for (const [key, value] of Object.entries(extraHeaders)) {
-          const lowerKey = key.toLowerCase();
-          // Find if we already have this header (case-insensitive) and replace it
-          const existingKey = Object.keys(parsedHeaders).find(k => k.toLowerCase() === lowerKey);
-          if (existingKey) {
-            delete parsedHeaders[existingKey];
-          }
-          parsedHeaders[key] = value as string;
-        }
-      } catch (e) {
-        // Ignore parse error
-      }
-    }
-
-    // Add Referer/Origin if missing — critical for Hubcloud/Dood/etc.
-    if (!parsedHeaders['Referer'] && !parsedHeaders['referer']) {
-      try {
-        const urlObj = new URL(targetUrl);
-        // Special case for Pixeldrain: they sometimes block if Referer is the API itself
-        if (urlObj.hostname.includes('pixeldrain.com')) {
-          parsedHeaders['Referer'] = 'https://pixeldrain.com/';
-        } else {
-          parsedHeaders['Referer'] = urlObj.origin + '/';
-        }
-        parsedHeaders['Origin'] = urlObj.origin;
-      } catch (e) {
-        // Ignore
-      }
-    }
-
-    // Support Range headers for direct video seeking
-    const rangeHeader = request.headers.get('range');
-    if (rangeHeader) {
-      parsedHeaders['Range'] = rangeHeader;
-    }
-
-    const res = await fetch(targetUrl, {
-      headers: parsedHeaders,
-      redirect: 'follow',
-    });
-
-    if (!res.ok && res.status !== 206) {
-      return new NextResponse(`Upstream failed with status ${res.status}`, { status: res.status });
-    }
-
-    const contentType = res.headers.get('content-type') || '';
-    const isM3U8 =
-      targetUrl.includes('.m3u8') ||
-      contentType.includes('application/vnd.apple.mpegurl') ||
-      contentType.includes('application/x-mpegurl') ||
-      (await isM3U8Content(res));
-
-    if (isM3U8) {
-      const text = await res.text();
-      const baseUrl = new URL(res.url); // Use the final URL after redirects
-
-      // Rewrite segment URLs and nested playlist URLs
-      const rewritten = text
-        .split('\n')
-        .map((line) => {
-          const trimmed = line.trim();
-          if (!trimmed) return line;
-
-          if (trimmed.startsWith('#')) {
-            // Handle URI= attributes in tags like #EXT-X-STREAM-INF or #EXT-X-MEDIA
-            return line.replace(/URI=["']([^"']+)["']/g, (match, uri) => {
-              const fullUrl = new URL(uri, baseUrl).toString();
-              if (fullUrl.includes('/api/providers/proxy')) return match;
-              return `URI="/api/providers/proxy?url=${encodeURIComponent(
-                fullUrl
-              )}&headers=${encodeURIComponent(JSON.stringify(parsedHeaders))}"`;
-            });
-          }
-
-          // Resolve relative or absolute URL for segments
-          const fullUrl = new URL(trimmed, baseUrl).toString();
-          if (fullUrl.includes('/api/providers/proxy')) return line;
-          
-          return `/api/providers/proxy?url=${encodeURIComponent(fullUrl)}&headers=${encodeURIComponent(
-            JSON.stringify(parsedHeaders)
-          )}`;
-        })
-        .join('\n');
-
+    if (isPlaylist) {
+      const text = await readPlaylist(upstream);
+      if (!text.includes('#EXTM3U')) return new NextResponse('Invalid HLS playlist', { status: 502 });
+      const rewritten = rewritePlaylist(text, finalUrl, requestUrl.origin, headers);
       return new NextResponse(rewritten, {
+        status: upstream.status,
         headers: {
           'Content-Type': 'application/vnd.apple.mpegurl',
-          'Access-Control-Allow-Origin': '*',
-          'Cache-Control': 'no-cache',
+          'Cache-Control': 'private, no-store',
+          'X-Content-Type-Options': 'nosniff',
         },
       });
     }
 
-    // For video ts segments or binary chunks, stream arrayBuffer
-    const buffer = await res.arrayBuffer();
-    const responseHeaders: Record<string, string> = {
-      'Content-Type': contentType || 'video/MP2T',
-      'Access-Control-Allow-Origin': '*',
-      'Cache-Control': 'public, max-age=3600',
-    };
-
-    // Forward range response headers
-    if (res.status === 206) {
-      const contentRange = res.headers.get('content-range');
-      const contentLength = res.headers.get('content-length');
-      if (contentRange) responseHeaders['Content-Range'] = contentRange;
-      if (contentLength) responseHeaders['Content-Length'] = contentLength;
+    const responseHeaders = new Headers({
+      'Content-Type': upstream.headers.get('content-type') || 'application/octet-stream',
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    for (const name of ['content-length', 'content-range', 'accept-ranges']) {
+      const value = upstream.headers.get(name);
+      if (value) responseHeaders.set(name, value);
     }
 
-    return new NextResponse(buffer, {
-      status: res.status,
-      headers: responseHeaders,
+    // Return the upstream body stream directly to preserve backpressure and
+    // avoid buffering entire media segments in application memory.
+    return new NextResponse(upstream.body, { status: upstream.status, headers: responseHeaders });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Stream proxy failed';
+    console.error('Stream proxy rejected request:', message);
+    return new NextResponse('Stream proxy failed validation or upstream request', {
+      status: /size limit|too large/i.test(message) ? 413 : 502,
+      headers: { 'Cache-Control': 'no-store' },
     });
-  } catch (error: any) {
-    console.error('Stream proxy error:', error);
-    return new NextResponse('Stream proxy failed', { status: 502 });
   }
-}
-
-async function isM3U8Content(res: Response): Promise<boolean> {
-  const contentType = (res.headers.get('content-type') || '').toLowerCase();
-  const url = res.url.toLowerCase();
-  
-  if (
-    contentType.includes('application/vnd.apple.mpegurl') ||
-    contentType.includes('application/x-mpegurl') ||
-    contentType.includes('audio/mpegurl') ||
-    url.includes('.m3u8')
-  ) {
-    return true;
-  }
-  return false;
 }
