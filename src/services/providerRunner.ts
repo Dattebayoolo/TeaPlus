@@ -41,6 +41,8 @@ const scriptCache = new Map<string, { code: string; timestamp: number }>();
  * Key: `${customRepoUrl || 'default'}:${providerId}:${scriptVersion}`
  */
 const providerFnCache = new Map<string, Record<string, Function | null>>();
+const providerContexts = new WeakMap<object, vm.Context>();
+const VM_METHOD_SYNC_TIMEOUT_MS = 2_000;
 
 function setBoundedCache<K, V>(cache: Map<K, V>, key: K, value: V, maxSize = MAX_CACHE_SIZE): void {
   if (cache.has(key)) {
@@ -859,6 +861,7 @@ function buildProviderFunctions(
   const provider = host.__providers[providerId] as Record<string, Function | null> | undefined;
   if (!provider) throw new Error(`Provider "${providerId}" failed to initialize.`);
 
+  providerContexts.set(provider, context);
   setBoundedCache(providerFnCache, fnKey, provider);
   return provider;
 }
@@ -893,8 +896,21 @@ export async function executeProviderMethod(
     throw new Error(`Method "${method}" not implemented by "${providerId}".`);
   }
 
+  // Invoke the provider method inside its VM context. Calling targetFn.apply()
+  // from the host bypasses vm's synchronous execution timeout and lets a
+  // provider's infinite loop block the entire Node.js event loop.
+  const context = providerContexts.get(provider);
+  if (!context) throw new Error(`Provider "${providerId}" runtime context is unavailable.`);
+  (context as Record<string, unknown>).__invokeMethod = method;
+  (context as Record<string, unknown>).__invokeArgs = args;
+  const invocation = new vm.Script(
+    '__providers[__SOURCE_ID][__invokeMethod].apply(null, __invokeArgs)',
+    { filename: `provider-${providerId}-invoke.js` }
+  );
+  const result = invocation.runInContext(context, { timeout: VM_METHOD_SYNC_TIMEOUT_MS });
+
   return withTimeout(
-    Promise.resolve(targetFn.apply(null, args)),
+    Promise.resolve(result),
     METHOD_TIMEOUT_MS,
     `${providerId}.${method}`
   );
