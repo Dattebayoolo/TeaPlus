@@ -1,13 +1,17 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useMemo, use } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback, use } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { getFullMediaDetails } from '@/services/tmdb';
-import type { FullMediaDetail, EpisodeItem } from '@/types/media';
+import type { FullMediaDetail } from '@/types/media';
 import { useProviders } from '@/context/ProviderContext';
-import type { ProviderVideoSource, ProviderEpisode } from '@/types/provider';
-import { verifyStreamPackets } from '@/services/streamVerifier';
+import type { ProviderVideoSource } from '@/types/provider';
+import {
+  verifyStreamPackets,
+  type PacketVerificationProgress,
+  type PacketVerificationResult,
+} from '@/services/streamVerifier';
 import {
   ChevronLeftIcon,
   PlayIcon,
@@ -25,7 +29,6 @@ import {
   CloseIcon,
   ListIcon,
   ToggleGoldBadgeIcon,
-  SearchIcon,
 } from '@/components/Icons';
 import { WavyProgressIndicator, ExpressiveShapeIcon } from '@/components/m3/ExpressiveShapes';
 
@@ -33,6 +36,27 @@ declare global {
   interface Window {
     Hls?: any;
   }
+}
+
+/**
+ * Probe candidate streams in order and return the first one that passes the
+ * packet-verification test. Shared by the auto-scan, backup-provider and
+ * manual-switch flows so the "verify each source, take the first that streams
+ * real bytes" logic lives in exactly one place.
+ */
+async function pickVerifiedSource(
+  sources: ProviderVideoSource[],
+  opts: {
+    onProgress?: (progress: PacketVerificationProgress) => void;
+    onCandidateStart?: (index: number, total: number) => void;
+  } = {},
+): Promise<{ source: ProviderVideoSource; info: PacketVerificationResult } | null> {
+  for (let i = 0; i < sources.length; i++) {
+    opts.onCandidateStart?.(i, sources.length);
+    const info = await verifyStreamPackets(sources[i], opts.onProgress);
+    if (info.ok) return { source: sources[i], info };
+  }
+  return null;
 }
 
 export default function WatchPlayerPage({ params }: { params: Promise<{ id: string }> }) {
@@ -58,6 +82,7 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
 
   const [detail, setDetail] = useState<FullMediaDetail | null>(null);
   const [isLoadingDetail, setIsLoadingDetail] = useState(true);
+  const [detailError, setDetailError] = useState(false);
 
   // Player state
   const [selectedSeason, setSelectedSeason] = useState<number>(
@@ -76,9 +101,7 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
   /** IDs of providers that have already finished (success or fail) during auto-scan */
   const [finishedProviderIds, setFinishedProviderIds] = useState<Set<string>>(new Set());
   const [winnerProviderId, setWinnerProviderId] = useState<string>('');
-  const [sources, setSources] = useState<ProviderVideoSource[]>([]);
   const [selectedSource, setSelectedSource] = useState<ProviderVideoSource | null>(null);
-  const [providerEpisodes, setProviderEpisodes] = useState<ProviderEpisode[]>([]);
   const [statusMessage, setStatusMessage] = useState<string>('');
 
   // Data packets receiving & verification states
@@ -87,7 +110,6 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
   >('idle');
   const [packetBytes, setPacketBytes] = useState<number>(0);
   const [packetRate, setPacketRate] = useState<string>('0 KB/s');
-  const [packetError, setPacketError] = useState<string>('');
 
   // Video playback state
   const [isPlaying, setIsPlaying] = useState(false);
@@ -102,7 +124,17 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
   const [showEpisodesDrawer, setShowEpisodesDrawer] = useState(false);
   const [selectedSubLang, setSelectedSubLang] = useState<string>('off');
 
-  const videoRef = useRef<HTMLVideoElement>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  // Tracks the mounted <video> element as state so the stream-attach effect
+  // re-runs once the element actually exists. During auto-scan the video is not
+  // in the DOM yet (the loading screen renders instead), so keying the effect on
+  // the source alone ran it while videoRef.current was still null and returned
+  // early — the stream was never attached, leaving a black player stuck at 0:00.
+  const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
+  const attachVideoEl = useCallback((el: HTMLVideoElement | null) => {
+    videoRef.current = el;
+    setVideoEl(el);
+  }, []);
   const hlsRef = useRef<any>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const hideControlsTimeout = useRef<any>(null);
@@ -116,6 +148,7 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
   useEffect(() => {
     let isMounted = true;
     setIsLoadingDetail(true);
+    setDetailError(false);
 
     getFullMediaDetails(mediaId)
       .then((data) => {
@@ -127,6 +160,7 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
       })
       .catch((err) => {
         console.error('Failed to load media detail:', err);
+        if (isMounted) setDetailError(true);
       })
       .finally(() => {
         if (isMounted) setIsLoadingDetail(false);
@@ -136,16 +170,6 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
       isMounted = false;
     };
   }, [mediaId, seasonParam, episodeParam]);
-
-  // Load HLS.js dynamically
-  useEffect(() => {
-    if (typeof window !== 'undefined' && !window.Hls) {
-      const script = document.createElement('script');
-      script.src = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';
-      script.async = true;
-      document.head.appendChild(script);
-    }
-  }, []);
 
   // ── Providers that will actually be queried for this content type ────────────
   // Mirrors the filter in resolveAllProviders: anime providers only run when
@@ -173,8 +197,8 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
     }
 
     // Key-based guard: only re-scan when the actual content+episode changes,
-    // not when callback references refresh (installedProviders reload, etc.).
-    const scanKey = `${mediaId}:${selectedEpisode}`;
+    // not when callback references refresh (unless the set of providers changed).
+    const scanKey = `${mediaId}:${selectedEpisode}:${scanProviders.map((p) => p.id).join(',')}`;
     if (lastScanKeyRef.current === scanKey) return;
     lastScanKeyRef.current = scanKey;
 
@@ -187,7 +211,6 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
     setPacketStatus('idle');
     setPacketBytes(0);
     setPacketRate('0 KB/s');
-    setPacketError('');
     setScanStep(`Checking ${scanProviders.length} sources in parallel...`);
 
     const total = scanProviders.length;
@@ -214,34 +237,26 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
 
           setScanStep(`Found source on ${provName}. Receiving data packets...`);
           setPacketStatus('receiving');
-          setPacketError('');
 
           // Verify data packets on winner sources
-          let validSource: ProviderVideoSource | null = null;
-          let packetInfo = null;
-
-          for (let i = 0; i < winner.sources.length; i++) {
-            const candidate = winner.sources[i];
-            if (i > 0) {
-              setScanStep(`Mirror 1 dropped packets. Probing mirror ${i + 1}...`);
-            }
-            const check = await verifyStreamPackets(candidate, (prog) => {
+          const verified = await pickVerifiedSource(winner.sources, {
+            onCandidateStart: (idx) => {
+              if (!isMounted) return;
+              if (idx > 0) setScanStep(`Mirror 1 dropped packets. Probing mirror ${idx + 1}...`);
+            },
+            onProgress: (prog) => {
               if (!isMounted) return;
               setPacketBytes(prog.bytesReceived);
               setPacketRate(prog.rateStr);
               if (prog.stage === 'receiving') {
                 setPacketStatus('receiving');
               }
-            });
+            },
+          });
 
-            if (check.ok) {
-              validSource = candidate;
-              packetInfo = check;
-              break;
-            }
-          }
-
-          if (validSource && packetInfo) {
+          if (verified) {
+            const validSource = verified.source;
+            const packetInfo = verified.info;
             setPacketStatus('verified');
             setPacketBytes(packetInfo.bytesReceived);
             setScanProgress(100);
@@ -250,10 +265,6 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
               `Data packets confirmed (${(packetInfo.bytesReceived / 1024).toFixed(0)} KB)! Starting stream...`
             );
 
-            if (winner.episodes && winner.episodes.length > 0) {
-              setProviderEpisodes(winner.episodes);
-            }
-            setSources(winner.sources);
             setSelectedSource(validSource);
             setSelectedProviderId(winner.providerId);
             setStatusMessage('');
@@ -269,7 +280,6 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
 
           // If winner's sources failed packet test (broken stream on winner provider):
           setPacketStatus('retrying');
-          setPacketError(`${provName} packets failed (broken stream)`);
           setScanStep(`${provName} stream broken. Re-routing to backup providers...`);
           setFinishedProviderIds((prev) => new Set([...prev, winner.providerId]));
 
@@ -287,38 +297,34 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
               );
               setFinishedProviderIds((prev) => new Set([...prev, bp.id]));
               if (res.sources && res.sources.length > 0) {
-                for (const candidate of res.sources) {
-                  setScanStep(`Receiving data packets from ${bp.name}...`);
-                  const check = await verifyStreamPackets(candidate, (prog) => {
+                setScanStep(`Receiving data packets from ${bp.name}...`);
+                const backupVerified = await pickVerifiedSource(res.sources, {
+                  onProgress: (prog) => {
                     if (!isMounted) return;
                     setPacketBytes(prog.bytesReceived);
                     setPacketRate(prog.rateStr);
                     setPacketStatus('receiving');
-                  });
+                  },
+                });
 
-                  if (check.ok) {
-                    setPacketStatus('verified');
-                    setPacketBytes(check.bytesReceived);
-                    setScanProgress(100);
-                    setWinnerProviderId(bp.id);
-                    setScanStep(`Data packets verified on ${bp.name}! Starting stream...`);
+                if (backupVerified) {
+                  setPacketStatus('verified');
+                  setPacketBytes(backupVerified.info.bytesReceived);
+                  setScanProgress(100);
+                  setWinnerProviderId(bp.id);
+                  setScanStep(`Data packets verified on ${bp.name}! Starting stream...`);
 
-                    if (res.episodes && res.episodes.length > 0) {
-                      setProviderEpisodes(res.episodes);
+                  setSelectedSource(backupVerified.source);
+                  setSelectedProviderId(bp.id);
+                  setStatusMessage('');
+
+                  setTimeout(() => {
+                    if (isMounted) {
+                      setIsAutoScanning(false);
+                      setIsResolvingStream(false);
                     }
-                    setSources(res.sources);
-                    setSelectedSource(candidate);
-                    setSelectedProviderId(bp.id);
-                    setStatusMessage('');
-
-                    setTimeout(() => {
-                      if (isMounted) {
-                        setIsAutoScanning(false);
-                        setIsResolvingStream(false);
-                      }
-                    }, 600);
-                    return;
-                  }
+                  }, 600);
+                  return;
                 }
               }
             } catch {
@@ -328,10 +334,8 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
 
           // If all providers failed packet test:
           setPacketStatus('retrying');
-          setPacketError('All stream sources dropped packets (unresponsive hosts)');
           setScanProgress(100);
           setScanStep('No working stream found across active providers.');
-          setSources([]);
           setSelectedSource(null);
           setStatusMessage(
             `All streams for "${detail.title}" failed data packet test. Please install more extensions.`
@@ -342,7 +346,6 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
           setPacketStatus('idle');
           setScanProgress(100);
           setScanStep('No working source found.');
-          setSources([]);
           setSelectedSource(null);
           setStatusMessage(
             `No working stream found for "${detail.title}". Install more extensions or check your connection.`
@@ -354,7 +357,6 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
       .catch(() => {
         if (!isMounted) return;
         setPacketStatus('retrying');
-        setPacketError('Connection error during provider scan');
         setScanProgress(100);
         setScanStep('Scan failed.');
         setIsAutoScanning(false);
@@ -379,34 +381,23 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
     resolveProviderStream(selectedProviderId, detail.title, detail.type, selectedEpisode)
       .then(async (result) => {
         if (!isMounted) return;
-        if (result.episodes && result.episodes.length > 0) setProviderEpisodes(result.episodes);
         if (result.sources && result.sources.length > 0) {
           setStatusMessage(`Receiving data packets from ${providerName}...`);
-          let workingSource: ProviderVideoSource | null = null;
-          for (const s of result.sources) {
-            const check = await verifyStreamPackets(s);
-            if (check.ok) {
-              workingSource = s;
-              break;
-            }
-          }
+          const verified = await pickVerifiedSource(result.sources);
 
-          if (workingSource) {
-            setSources(result.sources);
-            setSelectedSource(workingSource);
+          if (verified) {
+            setSelectedSource(verified.source);
             setStatusMessage('');
           } else {
             setStatusMessage(`Stream on ${providerName} is broken (0 packets received).`);
           }
         } else {
-          setSources([]);
           setSelectedSource(null);
           setStatusMessage(`No stream on ${providerName}. Try another extension.`);
         }
       })
       .catch(() => {
         if (isMounted) {
-          setSources([]);
           setSelectedSource(null);
           setStatusMessage(`Error loading from ${providerName}.`);
         }
@@ -422,6 +413,8 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
   }, [selectedProviderId]);
 
   // 5. Attach video stream via HLS
+  // Depends on `videoEl` (the mounted element) as well as the source, so it
+  // runs again once the player mounts after the loading screen is dismissed.
   useEffect(() => {
     if (!selectedSource || selectedSource.container === 'iframe') {
       if (hlsRef.current) {
@@ -431,7 +424,7 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
       return;
     }
 
-    const video = videoRef.current;
+    const video = videoEl;
     if (!video) return;
 
     if (selectedSource.url.includes('.m3u8')) {
@@ -462,7 +455,7 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
         hlsRef.current = null;
       }
     };
-  }, [selectedSource]);
+  }, [selectedSource, videoEl]);
 
   // Subtitle track selection synchronization
   useEffect(() => {
@@ -617,6 +610,37 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
     return detail?.episodes || [];
   }, [detail]);
 
+  // Title failed to load (e.g. unknown media id or upstream error) — show a
+  // recoverable message instead of an endless loading state.
+  if (!isLoadingDetail && !detail) {
+    return (
+      <div className="gta-loading-screen">
+        <div className="gta-ls-art-layer gta-initial-bg" />
+        <div className="gta-ls-vignette" />
+        <div className="gta-ls-scanlines" />
+        <div className="gta-ls-top-bar">
+          <button
+            className="gta-ls-back-btn"
+            onClick={() => router.back()}
+            type="button"
+            aria-label="Return to menu"
+          >
+            <span className="gta-key-pill">ESC</span>
+            <span className="gta-back-text">RETURN</span>
+          </button>
+        </div>
+        <div className="gta-ls-bottom-right">
+          <div className="gta-loading-meta">
+            <span className="gta-loading-label">TITLE UNAVAILABLE</span>
+            <span className="gta-loading-sub">
+              {detailError ? 'COULD NOT LOAD THIS TITLE' : 'NOTHING TO PLAY'}
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (isLoadingDetail || !detail) {
     return (
       <div className="gta-loading-screen">
@@ -762,7 +786,8 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
                 </div>
 
                 <p className="m3e-ls-description">
-                  {detail.description || 'Initializing high-bitrate satellite feed for direct cinema playback...'}
+                  {detail.synopsis ||
+                    'Initializing high-bitrate satellite feed for direct cinema playback...'}
                 </p>
               </div>
 
@@ -876,7 +901,7 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
             />
           ) : (
             <video
-              ref={videoRef}
+              ref={attachVideoEl}
               playsInline
               className="watch-native-video"
               onTimeUpdate={handleTimeUpdate}

@@ -201,12 +201,10 @@ tea-plus/
 │   │   ├── Icons.tsx           # Custom inline SVG icon system & Tea+ logo
 │   │   ├── LanguageSelector.tsx# Multi-language selector dropdown
 │   │   ├── MediaCard.tsx       # Hover-expandable thumbnail cards
-│   │   ├── MediaModal.tsx      # Deep dive modal with trailers & episode lists
 │   │   ├── MediaRow.tsx        # Horizontal scrolling content carousels
 │   │   ├── Navbar.tsx          # Obsidian sticky navigation bar with dropdowns
 │   │   ├── PageHero.tsx        # Punchline & hero banner container
 │   │   ├── SearchModal.tsx     # Fullscreen debounced live search modal
-│   │   ├── StreamPlayerModal.tsx# In-modal stream video player
 │   │   └── Toast.tsx           # Watchlist notification pills
 │   ├── context/
 │   │   ├── LanguageContext.tsx # Dynamic i18n & locale provider

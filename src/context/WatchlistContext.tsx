@@ -35,18 +35,7 @@ export const WatchlistProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       if (stored) setWatchlist(JSON.parse(stored));
       if (storedItems) setSavedItems(JSON.parse(storedItems));
-      if (storedProgress) {
-        setWatchProgress(JSON.parse(storedProgress));
-      } else {
-        // Initialize default mock progress for popular titles
-        const initial = {
-          'the-boys': 68,
-          fallout: 45,
-          oppenheimer: 82,
-        };
-        setWatchProgress(initial);
-        localStorage.setItem('togglebox_watch_progress', JSON.stringify(initial));
-      }
+      if (storedProgress) setWatchProgress(JSON.parse(storedProgress));
     } catch {
       // Ignore storage errors
     }

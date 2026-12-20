@@ -27,7 +27,7 @@ import {
 
 export default function DetailPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
-  const mediaId = resolvedParams.id || 'dupahiya';
+  const mediaId = resolvedParams.id;
   const router = useRouter();
 
   const {
@@ -39,8 +39,9 @@ export default function DetailPage({ params }: { params: Promise<{ id: string }>
 
   const [detail, setDetail] = useState<FullMediaDetail | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [activeTab, setActiveTab] = useState<'episodes' | 'related' | 'details'>('episodes');
-  const [selectedSeason, setSelectedSeason] = useState<number>(2);
+  const [selectedSeason, setSelectedSeason] = useState<number>(1);
   const [showSeasonDropdown, setShowSeasonDropdown] = useState(false);
   const [isLiked, setIsLiked] = useState(false);
   const [isDisliked, setIsDisliked] = useState(false);
@@ -51,6 +52,7 @@ export default function DetailPage({ params }: { params: Promise<{ id: string }>
   useEffect(() => {
     let isMounted = true;
     setIsLoading(true);
+    setLoadError(false);
 
     getFullMediaDetails(mediaId)
       .then((data) => {
@@ -59,7 +61,10 @@ export default function DetailPage({ params }: { params: Promise<{ id: string }>
           if (data.currentSeason) setSelectedSeason(data.currentSeason);
         }
       })
-      .catch(console.error)
+      .catch((err) => {
+        console.error(err);
+        if (isMounted) setLoadError(true);
+      })
       .finally(() => {
         if (isMounted) setIsLoading(false);
       });
@@ -68,6 +73,52 @@ export default function DetailPage({ params }: { params: Promise<{ id: string }>
       isMounted = false;
     };
   }, [mediaId]);
+
+  // Fetch failed — show a recoverable message instead of an endless skeleton.
+  if (!isLoading && !detail) {
+    return (
+      <div className="toggle-box-app">
+        <Navbar watchlistCount={watchlist.length} />
+        <div
+          className="detail-loading-skeleton"
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            minHeight: '60vh',
+            gap: 12,
+            color: '#fff',
+            textAlign: 'center',
+            padding: 24,
+          }}
+        >
+          <h2 style={{ margin: 0 }}>Title unavailable</h2>
+          <p style={{ margin: 0, opacity: 0.7 }}>
+            {loadError
+              ? "We couldn't load this title. It may have been removed or the connection failed."
+              : 'Nothing to show for this title.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => router.push('/')}
+            style={{
+              marginTop: 8,
+              padding: '10px 20px',
+              borderRadius: 999,
+              border: 'none',
+              cursor: 'pointer',
+              background: '#00a8e1',
+              color: '#00131f',
+              fontWeight: 600,
+            }}
+          >
+            Back to Home
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (isLoading || !detail) {
     return (

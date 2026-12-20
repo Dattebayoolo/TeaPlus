@@ -9,6 +9,12 @@ import { MediaRow } from '@/components/MediaRow';
 import { Footer } from '@/components/Footer';
 import { Toast } from '@/components/Toast';
 import { HeroCarousel } from '@/components/HeroCarousel';
+import {
+  CategorySkeleton,
+  CategoryEmptyState,
+  pickCarouselItems,
+} from '@/components/CategoryStates';
+import { useDebouncedSearch } from '@/hooks/useDebouncedSearch';
 
 import { useWatchlist } from '@/context/WatchlistContext';
 
@@ -17,9 +23,13 @@ export default function BrowseCatalogPage() {
   const { watchlist, savedItems, toggleWatchlist, toastMessage, triggerToast, watchProgress } =
     useWatchlist();
 
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<MediaItem[]>([]);
-  const [isSearching, setIsSearching] = useState(false);
+  const {
+    query: searchQuery,
+    setQuery: setSearchQuery,
+    results: searchResults,
+    isSearching,
+  } = useDebouncedSearch<MediaItem>((q) => searchTmdb(q));
+
   const [rows, setRows] = useState<CategoryRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [expandedRows, setExpandedRows] = useState(false);
@@ -44,25 +54,6 @@ export default function BrowseCatalogPage() {
       isMounted = false;
     };
   }, []);
-
-  // Live Debounced TMDB Search
-  useEffect(() => {
-    if (!searchQuery.trim()) {
-      setSearchResults([]);
-      setIsSearching(false);
-      return;
-    }
-
-    setIsSearching(true);
-    const timeout = setTimeout(() => {
-      searchTmdb(searchQuery)
-        .then((res) => setSearchResults(res))
-        .catch(console.error)
-        .finally(() => setIsSearching(false));
-    }, 300);
-
-    return () => clearTimeout(timeout);
-  }, [searchQuery]);
 
   // Continue watching row
   const continueWatchingItems = useMemo(() => {
@@ -106,20 +97,7 @@ export default function BrowseCatalogPage() {
     return baseRows;
   }, [searchQuery, searchResults, rows, expandedRows, continueWatchingItems]);
 
-  const carouselItems = useMemo(() => {
-    if (!rows.length) return [];
-    const pool = rows.flatMap((r) => r.items).filter((i) => !!i.backdropUrl);
-    const seen = new Set<string | number>();
-    const unique: MediaItem[] = [];
-    for (const item of pool) {
-      if (!seen.has(item.id)) {
-        seen.add(item.id);
-        unique.push(item);
-      }
-      if (unique.length >= 6) break;
-    }
-    return unique;
-  }, [rows]);
+  const carouselItems = useMemo(() => pickCarouselItems(rows), [rows]);
 
   return (
     <div className="toggle-box-app">
@@ -141,28 +119,14 @@ export default function BrowseCatalogPage() {
       {/* Main Content: Streaming Category Rows */}
       <main className="main-content home-main-content">
         {isLoading ? (
-          <div className="loading-skeleton-container">
-            {[1, 2, 3].map((n) => (
-              <div key={n} className="skeleton-row">
-                <div className="skeleton-title" />
-                <div className="skeleton-cards">
-                  {[1, 2, 3, 4, 5, 6].map((m) => (
-                    <div key={m} className="skeleton-card" />
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
+          <CategorySkeleton />
         ) : displayedRows.length === 0 ? (
-          <div className="catalog-empty-state">
-            <h3 className="catalog-empty-title">
-              {isSearching ? 'Searching live TMDB catalog…' : 'No titles found'}
-            </h3>
-            <p className="catalog-empty-copy">Try searching for another movie or show title.</p>
-            <button type="button" onClick={() => setSearchQuery('')} className="home-empty-action">
-              Clear Search
-            </button>
-          </div>
+          <CategoryEmptyState
+            title={isSearching ? 'Searching live TMDB catalog…' : 'No titles found'}
+            copy="Try searching for another movie or show title."
+            showClear
+            onClear={() => setSearchQuery('')}
+          />
         ) : (
           displayedRows.map((row: CategoryRow) => (
             <MediaRow

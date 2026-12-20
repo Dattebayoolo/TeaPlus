@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import Script from 'next/script';
 import { Outfit } from 'next/font/google';
 import './globals.css';
 import '@/styles/m3-expressive.css';
@@ -38,6 +39,13 @@ export default function RootLayout({
   return (
     <html lang="en" className={outfit.variable}>
       <body>
+        {/* HLS.js is loaded once for the whole app. Player components (watch page,
+            stream modal) rely on window.Hls being present instead of each injecting
+            their own <script> tag. */}
+        <Script
+          src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"
+          strategy="afterInteractive"
+        />
         <WatchlistProvider>
           <LanguageProvider>
             <ProviderProvider>{children}</ProviderProvider>

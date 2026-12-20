@@ -12,17 +12,86 @@ import type {
 
 const STORAGE_KEY_INSTALLED = 'tea_plus_installed_providers';
 const STORAGE_KEY_CUSTOM_REPOS = 'tea_plus_custom_repos';
+const STORAGE_KEY_DEFAULTS_SEEDED = 'tea_plus_defaults_seeded';
+const STREAM_CACHE_STORAGE_KEY = 'tea_plus_stream_cache';
 
-/** Client-side stream result cache — avoids re-hitting the API for the same title+episode */
-const STREAM_RESULT_CACHE = new Map<string, { result: any; ts: number }>();
+type CachedStream = { result: any; ts: number };
+
+/**
+ * Client-side stream result cache — avoids re-hitting the API for the same
+ * title+episode. Backed by sessionStorage so results survive a page reload
+ * (previously the cache was a plain in-memory Map that was wiped on refresh,
+ * forcing expensive scraper re-runs for recently watched titles).
+ */
+let STREAM_RESULT_CACHE = new Map<string, CachedStream>();
+let streamCacheHydrated = false;
 const STREAM_CACHE_TTL = 1000 * 60 * 10; // 10 minutes
+
+function hydrateStreamCache() {
+  if (streamCacheHydrated) return;
+  streamCacheHydrated = true;
+  if (typeof window === 'undefined') return;
+  try {
+    const raw = window.sessionStorage.getItem(STREAM_CACHE_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Record<string, CachedStream>;
+    STREAM_RESULT_CACHE = new Map(Object.entries(parsed));
+  } catch {
+    STREAM_RESULT_CACHE = new Map();
+  }
+}
+
+function persistStreamCache() {
+  if (typeof window === 'undefined') return;
+  try {
+    const obj: Record<string, CachedStream> = {};
+    for (const [key, value] of STREAM_RESULT_CACHE) obj[key] = value;
+    window.sessionStorage.setItem(STREAM_CACHE_STORAGE_KEY, JSON.stringify(obj));
+  } catch {
+    // Ignore serialization / quota errors — the in-memory cache still works.
+  }
+}
+
+function getCachedStream(key: string): CachedStream | null {
+  hydrateStreamCache();
+  const hit = STREAM_RESULT_CACHE.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.ts >= STREAM_CACHE_TTL) {
+    STREAM_RESULT_CACHE.delete(key);
+    return null;
+  }
+  return hit;
+}
+
+function setCachedStream(key: string, value: CachedStream) {
+  hydrateStreamCache();
+  STREAM_RESULT_CACHE.set(key, value);
+  persistStreamCache();
+}
+
+function clearStreamCache() {
+  STREAM_RESULT_CACHE = new Map();
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage.removeItem(STREAM_CACHE_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+  }
+}
 
 function streamCacheKey(providerId: string, title: string, episode: number) {
   return `${providerId}::${title.toLowerCase().trim()}::${episode}`;
 }
 
-// Default installed providers for out-of-the-box streaming
-const DEFAULT_PREINSTALLED: Array<Partial<InstalledProvider> & { id: string }> = [];
+/** Pure persistence helper — never touches React state, safe to call from updaters. */
+function persistInstalledProviders(updated: InstalledProvider[]) {
+  try {
+    localStorage.setItem(STORAGE_KEY_INSTALLED, JSON.stringify(updated));
+  } catch (e) {
+    console.warn('Failed to persist installed providers', e);
+  }
+}
 
 interface ProviderContextValue {
   availableProviders: ZangetsuSource[];
@@ -96,26 +165,41 @@ export const ProviderProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const storedRepos = readRepos();
       if (isMounted) setCustomRepos(storedRepos);
 
-      const mainRes = await fetch('/api/providers/manifest');
-      const main = (await mainRes.json()) as ZangetsuManifest & { error?: string };
+      // Fetch the official manifest and every custom repository in parallel —
+      // previously these ran sequentially, so total load time was the sum of
+      // all network round-trips instead of the slowest single request.
+      const [mainSettled, ...repoSettled] = await Promise.allSettled([
+        fetch('/api/providers/manifest').then((res) => res.json()),
+        ...storedRepos.map((repo) =>
+          fetch(`/api/providers/manifest?repoUrl=${encodeURIComponent(repo)}`).then(
+            async (res) => ({ ok: res.ok, data: await res.json(), repo })
+          )
+        ),
+      ]);
+
+      const main: ZangetsuManifest & { error?: string } =
+        mainSettled.status === 'fulfilled' ? mainSettled.value : {};
       let sources: ZangetsuSource[] = Array.isArray(main.sources) ? main.sources : [];
       const warnings: string[] = [];
       if (main.manifestError) warnings.push(main.manifestError);
 
-      for (const repo of storedRepos) {
-        try {
-          const res = await fetch(`/api/providers/manifest?repoUrl=${encodeURIComponent(repo)}`);
-          const data = await res.json();
-          if (!res.ok || !Array.isArray(data.sources)) {
-            warnings.push(data.error || `Could not reload ${repo}`);
-            continue;
-          }
-          const existing = new Set(sources.map((source) => source.id));
-          const incoming = (data.sources as ZangetsuSource[]).filter((source) => !existing.has(source.id));
-          sources = [...sources, ...incoming];
-        } catch {
+      for (let i = 0; i < storedRepos.length; i++) {
+        const repo = storedRepos[i];
+        const settled = repoSettled[i];
+        if (settled.status !== 'fulfilled') {
           warnings.push(`Could not reload ${repo}`);
+          continue;
         }
+        const { ok, data } = settled.value;
+        if (!ok || !Array.isArray(data.sources)) {
+          warnings.push(data.error || `Could not reload ${repo}`);
+          continue;
+        }
+        const existing = new Set(sources.map((source) => source.id));
+        const incoming = (data.sources as ZangetsuSource[]).filter(
+          (source) => !existing.has(source.id)
+        );
+        sources = [...sources, ...incoming];
       }
 
       if (!isMounted) return;
@@ -132,10 +216,11 @@ export const ProviderProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       try {
         const stored = localStorage.getItem(STORAGE_KEY_INSTALLED);
+        let next: InstalledProvider[] = [];
         if (stored) {
           const parsed: InstalledProvider[] = JSON.parse(stored);
-          const synced = parsed
-            .map((provider) => {
+          next = parsed
+            .map((provider): InstalledProvider | null => {
               const fresh = sources.find((source) => source.id === provider.id);
               if (!fresh) return null; // Provider no longer exists in any manifest
               return {
@@ -146,12 +231,28 @@ export const ProviderProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               };
             })
             .filter((p): p is InstalledProvider => p !== null);
-          setInstalledProviders(synced);
-          localStorage.setItem(STORAGE_KEY_INSTALLED, JSON.stringify(synced));
-        } else {
-          setInstalledProviders([]);
-          localStorage.setItem(STORAGE_KEY_INSTALLED, JSON.stringify([]));
         }
+
+        // Seed the official extensions once so titles are playable out of the
+        // box. Guarded by a flag so a user who intentionally removes every
+        // extension is not re-seeded on the next load.
+        const alreadySeeded = localStorage.getItem(STORAGE_KEY_DEFAULTS_SEEDED);
+        if (next.length === 0 && sources.length > 0 && !alreadySeeded) {
+          next = sources
+            .filter((source) => !source.nsfw)
+            .map((source, index) => ({
+              ...source,
+              installedAt: Date.now(),
+              isEnabled: true,
+              isDefault: index === 0,
+            }));
+        }
+        if (sources.length > 0) {
+          localStorage.setItem(STORAGE_KEY_DEFAULTS_SEEDED, '1');
+        }
+
+        setInstalledProviders(next);
+        localStorage.setItem(STORAGE_KEY_INSTALLED, JSON.stringify(next));
       } catch (e) {
         console.warn('Error reading installed providers', e);
       }
@@ -168,17 +269,9 @@ export const ProviderProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
   }, []);
 
-  const saveInstalled = (updated: InstalledProvider[]) => {
-    setInstalledProviders(updated);
-    try {
-      localStorage.setItem(STORAGE_KEY_INSTALLED, JSON.stringify(updated));
-    } catch (e) {
-      console.warn('Failed to persist installed providers', e);
-    }
-  };
-
   const installProvider = useCallback(
     (source: ZangetsuSource) => {
+      clearStreamCache();
       setInstalledProviders((prev) => {
         if (prev.some((p) => p.id === source.id)) return prev;
         const newProvider: InstalledProvider = {
@@ -188,7 +281,7 @@ export const ProviderProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           isDefault: prev.length === 0,
         };
         const updated = [...prev, newProvider];
-        saveInstalled(updated);
+        persistInstalledProviders(updated);
         return updated;
       });
     },
@@ -196,19 +289,21 @@ export const ProviderProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 
   const uninstallProvider = useCallback((providerId: string) => {
+    clearStreamCache();
     setInstalledProviders((prev) => {
       const updated = prev.filter((p) => p.id !== providerId);
-      saveInstalled(updated);
+      persistInstalledProviders(updated);
       return updated;
     });
   }, []);
 
   const toggleProvider = useCallback((providerId: string) => {
+    clearStreamCache();
     setInstalledProviders((prev) => {
       const updated = prev.map((p) =>
         p.id === providerId ? { ...p, isEnabled: !p.isEnabled } : p
       );
-      saveInstalled(updated);
+      persistInstalledProviders(updated);
       return updated;
     });
   }, []);
@@ -219,7 +314,7 @@ export const ProviderProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ...p,
         isDefault: p.id === providerId,
       }));
-      saveInstalled(updated);
+      persistInstalledProviders(updated);
       return updated;
     });
   }, []);
@@ -419,8 +514,8 @@ export const ProviderProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     ): Promise<{ sources: ProviderVideoSource[]; episodes: ProviderEpisode[]; bestMatchTitle?: string }> => {
       // Check client-side cache first
       const cacheKey = streamCacheKey(providerId, title, episodeNumber);
-      const cached = STREAM_RESULT_CACHE.get(cacheKey);
-      if (cached && Date.now() - cached.ts < STREAM_CACHE_TTL) {
+      const cached = getCachedStream(cacheKey);
+      if (cached) {
         return cached.result;
       }
 
@@ -467,7 +562,7 @@ export const ProviderProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const result = { sources, episodes: eps, bestMatchTitle: match.title };
         // Cache only when we have sources
         if (sources.length > 0) {
-          STREAM_RESULT_CACHE.set(cacheKey, { result, ts: Date.now() });
+          setCachedStream(cacheKey, { result, ts: Date.now() });
         }
         return result;
       } catch (err: any) {

@@ -9,6 +9,12 @@ import { MediaRow } from '@/components/MediaRow';
 import { Footer } from '@/components/Footer';
 import { Toast } from '@/components/Toast';
 import { HeroCarousel } from '@/components/HeroCarousel';
+import {
+  CategorySkeleton,
+  CategoryEmptyState,
+  pickCarouselItems,
+} from '@/components/CategoryStates';
+import { useDebouncedSearch } from '@/hooks/useDebouncedSearch';
 import { useWatchlist } from '@/context/WatchlistContext';
 
 function MoviesPageContent() {
@@ -22,10 +28,14 @@ function MoviesPageContent() {
 
   const [movieRows, setMovieRows] = useState<CategoryRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<MediaItem[]>([]);
-  const [isSearching, setIsSearching] = useState(false);
   const selectedGenre = searchParams.get('genre')?.trim() || '';
+
+  const {
+    query: searchQuery,
+    setQuery: setSearchQuery,
+    results: searchResults,
+    isSearching,
+  } = useDebouncedSearch<MediaItem>((q) => searchTmdb(q).then((res) => res.filter((i) => i.type === 'movie')));
 
   useEffect(() => {
     let isMounted = true;
@@ -45,25 +55,6 @@ function MoviesPageContent() {
     };
   }, []);
 
-  // Live search
-  useEffect(() => {
-    if (!searchQuery.trim()) {
-      setSearchResults([]);
-      setIsSearching(false);
-      return;
-    }
-
-    setIsSearching(true);
-    const timeout = setTimeout(() => {
-      searchTmdb(searchQuery)
-        .then((res) => setSearchResults(res.filter((i) => i.type === 'movie')))
-        .catch(console.error)
-        .finally(() => setIsSearching(false));
-    }, 300);
-
-    return () => clearTimeout(timeout);
-  }, [searchQuery]);
-
   const genreFilteredRows = useMemo(() => {
     if (!selectedGenre) return movieRows;
 
@@ -75,20 +66,7 @@ function MoviesPageContent() {
       .filter((row) => row.items.length > 0);
   }, [movieRows, selectedGenre]);
 
-  const carouselMovies = useMemo(() => {
-    if (!genreFilteredRows.length) return [];
-    const pool = genreFilteredRows.flatMap((r) => r.items).filter((i) => !!i.backdropUrl);
-    const seen = new Set<string | number>();
-    const unique: MediaItem[] = [];
-    for (const item of pool) {
-      if (!seen.has(item.id)) {
-        seen.add(item.id);
-        unique.push(item);
-      }
-      if (unique.length >= 6) break;
-    }
-    return unique;
-  }, [genreFilteredRows]);
+  const carouselMovies = useMemo(() => pickCarouselItems(genreFilteredRows), [genreFilteredRows]);
 
   const displayedRows = useMemo(() => {
     if (searchQuery.trim()) {
@@ -126,42 +104,24 @@ function MoviesPageContent() {
 
       <main className="main-content">
         {isLoading ? (
-          <div className="loading-skeleton-container">
-            {[1, 2, 3].map((n) => (
-              <div key={n} className="skeleton-row">
-                <div className="skeleton-title" />
-                <div className="skeleton-cards">
-                  {[1, 2, 3, 4, 5, 6].map((m) => (
-                    <div key={m} className="skeleton-card" />
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
+          <CategorySkeleton />
         ) : displayedRows.length === 0 ? (
-          <div className="catalog-empty-state">
-            <h3 className="catalog-empty-title">
-              {isSearching
+          <CategoryEmptyState
+            title={
+              isSearching
                 ? 'Searching movies...'
                 : selectedGenre
                   ? `No matching ${selectedGenre.toLowerCase()} movies found`
-                  : 'No matching movies found'}
-            </h3>
-            <p className="catalog-empty-copy">
-              {selectedGenre
+                  : 'No matching movies found'
+            }
+            copy={
+              selectedGenre
                 ? 'Try another genre from the dropdown or browse all movies.'
-                : 'Try searching for another movie title.'}
-            </p>
-            {searchQuery && (
-              <button
-                type="button"
-                className="home-empty-action"
-                onClick={() => setSearchQuery('')}
-              >
-                Clear Search
-              </button>
-            )}
-          </div>
+                : 'Try searching for another movie title.'
+            }
+            showClear={!!searchQuery}
+            onClear={() => setSearchQuery('')}
+          />
         ) : (
           displayedRows.map((row) => (
             <MediaRow

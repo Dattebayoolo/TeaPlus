@@ -6,6 +6,7 @@ import type {
   BadgeType,
   FullMediaDetail,
 } from '@/types/media';
+import { DUPAHIYA_RECOMMENDATIONS } from '@/data/fallbackMedia';
 
 // TMDB API key is injected via NEXT_PUBLIC_TMDB_API_KEY or TMDB_API_KEY.
 const TMDB_API_KEY =
@@ -16,6 +17,15 @@ const BASE_URL = 'https://api.themoviedb.org/3';
 const IMAGE_BASE_W780 = 'https://image.tmdb.org/t/p/w780';
 const IMAGE_BASE_W500 = 'https://image.tmdb.org/t/p/w500';
 const IMAGE_BASE_W300 = 'https://image.tmdb.org/t/p/w300';
+
+/** Display name → TMDB region code, shared by the home and Top-10 fetchers. */
+const REGION_CODES: Record<string, string> = {
+  Pakistan: 'PK',
+  'United States': 'US',
+  'United Kingdom': 'GB',
+  Global: '',
+  India: 'IN',
+};
 
 const GENRE_MAP: Record<number, string> = {
   28: 'Action',
@@ -141,11 +151,32 @@ function formatTmdbItem(
     posterUrl,
     type,
     rank,
-    isOriginal: raw.vote_count > 1000 && Math.random() > 0.5,
+    isOriginal: raw.vote_count > 1000,
     isAnime,
     matchScore,
     voteAverage: voteAvg,
   };
+}
+
+/**
+ * Shared row builder: turns a raw TMDB `results` array into MediaItems.
+ * Drops entries without backdrop artwork, caps the row length, and applies an
+ * optional static or per-index badge. Replaces the repeated
+ * `.filter(backdrop_path).slice(n).map(formatTmdbItem)` blocks used by every
+ * row fetcher.
+ */
+function buildRow(
+  results: any[] | undefined,
+  type: 'movie' | 'tv',
+  badge?: BadgeType | ((idx: number) => BadgeType | undefined),
+  limit = 10,
+): MediaItem[] {
+  return (results || [])
+    .filter((i: any) => i.backdrop_path)
+    .slice(0, limit)
+    .map((i: any, idx: number) =>
+      formatTmdbItem(i, type, undefined, typeof badge === 'function' ? badge(idx) : badge),
+    );
 }
 
 // High-performance client-side memory cache with TTL & in-flight promise de-duplication
@@ -228,14 +259,7 @@ export async function getLandingSpotlight(): Promise<MediaItem[]> {
  * Fetch all initial streaming rows directly from TMDB (Home)
  */
 export async function getLiveStreamingRows(region: string = 'Pakistan'): Promise<CategoryRow[]> {
-  const regionMap: Record<string, string> = {
-    Pakistan: 'PK',
-    'United States': 'US',
-    'United Kingdom': 'GB',
-    Global: '',
-    India: 'IN',
-  };
-  const regCode = regionMap[region] || 'PK';
+  const regCode = REGION_CODES[region] || 'PK';
 
   try {
     const [
@@ -299,80 +323,56 @@ export async function getLiveStreamingRows(region: string = 'Pakistan'): Promise
         return formatTmdbItem(i, undefined, undefined, badges[idx % badges.length]);
       });
 
-    const topTvItems = (topTvData.results || [])
-      .filter((i: any) => i.backdrop_path)
-      .slice(0, 12)
-      .map((i: any, idx: number) =>
-        formatTmdbItem(i, 'tv', undefined, idx < 2 ? 'NEW SERIES' : undefined),
-      );
+    const topTvItems = buildRow(
+      topTvData.results,
+      'tv',
+      (idx) => (idx < 2 ? 'NEW SERIES' : undefined),
+      12,
+    );
 
-    const comedyItems = (comedyData.results || [])
-      .filter((i: any) => i.backdrop_path)
-      .slice(0, 12)
-      .map((i: any) => formatTmdbItem(i, 'tv'));
+    const comedyItems = buildRow(comedyData.results, 'tv', undefined, 12);
 
-    const mysteryItems = (mysteryData.results || [])
-      .filter((i: any) => i.backdrop_path)
-      .slice(0, 12)
-      .map((i: any) => formatTmdbItem(i, 'tv'));
+    const mysteryItems = buildRow(mysteryData.results, 'tv', undefined, 12);
 
-    const topMoviesItems = (topMoviesData.results || [])
-      .filter((i: any) => i.backdrop_path)
-      .slice(0, 12)
-      .map((i: any, idx: number) =>
-        formatTmdbItem(i, 'movie', undefined, idx < 4 ? 'NEW MOVIE' : undefined),
-      );
+    const topMoviesItems = buildRow(
+      topMoviesData.results,
+      'movie',
+      (idx) => (idx < 4 ? 'NEW MOVIE' : undefined),
+      12,
+    );
 
-    const horrorItems = (horrorData.results || [])
-      .filter((i: any) => i.backdrop_path)
-      .slice(0, 12)
-      .map((i: any) => formatTmdbItem(i, 'tv'));
+    const horrorItems = buildRow(horrorData.results, 'movie', undefined, 12);
 
-    const actionTvItems = (actionTvData.results || [])
-      .filter((i: any) => i.backdrop_path)
-      .slice(0, 12)
-      .map((i: any, idx: number) =>
-        formatTmdbItem(i, 'tv', undefined, idx < 2 ? 'NEW SERIES' : undefined),
-      );
+    const actionTvItems = buildRow(
+      actionTvData.results,
+      'tv',
+      (idx) => (idx < 2 ? 'NEW SERIES' : undefined),
+      12,
+    );
 
-    const dramaItems = (dramaData.results || [])
-      .filter((i: any) => i.backdrop_path)
-      .slice(0, 12)
-      .map((i: any) => formatTmdbItem(i, 'tv'));
+    const dramaItems = buildRow(dramaData.results, 'tv', undefined, 12);
 
-    const romanceItems = (romanceData.results || [])
-      .filter((i: any) => i.backdrop_path)
-      .slice(0, 12)
-      .map((i: any, idx: number) =>
-        formatTmdbItem(i, 'movie', undefined, idx < 2 ? 'NEW MOVIE' : undefined),
-      );
+    const romanceItems = buildRow(
+      romanceData.results,
+      'movie',
+      (idx) => (idx < 2 ? 'NEW MOVIE' : undefined),
+      12,
+    );
 
-    const awardItems = (awardData.results || [])
-      .filter((i: any) => i.backdrop_path)
-      .slice(0, 12)
-      .map((i: any) => formatTmdbItem(i, 'movie', undefined, 'MOST LIKED'));
+    const awardItems = buildRow(awardData.results, 'movie', 'MOST LIKED', 12);
 
-    const scifiItems = (scifiData.results || [])
-      .filter((i: any) => i.backdrop_path)
-      .slice(0, 12)
-      .map((i: any) => formatTmdbItem(i, 'movie'));
+    const scifiItems = buildRow(scifiData.results, 'movie', undefined, 12);
 
-    const crimeItems = (crimeData.results || [])
-      .filter((i: any) => i.backdrop_path)
-      .slice(0, 12)
-      .map((i: any) => formatTmdbItem(i, 'movie', undefined, 'NEW MOVIE'));
+    const crimeItems = buildRow(crimeData.results, 'movie', 'NEW MOVIE', 12);
 
-    const kidsItems = (kidsData.results || [])
-      .filter((i: any) => i.backdrop_path)
-      .slice(0, 12)
-      .map((i: any) => formatTmdbItem(i, 'movie'));
+    const kidsItems = buildRow(kidsData.results, 'movie', undefined, 12);
 
-    const animeItems = (animeData.results || [])
-      .filter((i: any) => i.backdrop_path)
-      .slice(0, 12)
-      .map((i: any, idx: number) =>
-        formatTmdbItem(i, 'tv', undefined, idx < 2 ? 'NEW SERIES' : undefined),
-      );
+    const animeItems = buildRow(
+      animeData.results,
+      'tv',
+      (idx) => (idx < 2 ? 'NEW SERIES' : undefined),
+      12,
+    );
 
     return [
       {
@@ -429,9 +429,9 @@ export async function getLiveStreamingRows(region: string = 'Pakistan'): Promise
         items: topMoviesItems,
       },
       {
-        id: 'horror-tv',
-        title: 'Horror TV',
-        seeMoreLink: '/tv',
+        id: 'horror-movies',
+        title: 'Horror & Thriller Movies',
+        seeMoreLink: '/movies',
         cardLayout: 'landscape',
         items: horrorItems,
       },
@@ -516,50 +516,32 @@ export async function getLiveMovieRows(): Promise<CategoryRow[]> {
       {
         id: 'trending-movies',
         title: 'Trending Movies This Week',
-        items: (trending.results || [])
-          .filter((i: any) => i.backdrop_path)
-          .slice(0, 10)
-          .map((i: any) => formatTmdbItem(i, 'movie', undefined, 'NEW MOVIE')),
+        items: buildRow(trending.results, 'movie', 'NEW MOVIE'),
       },
       {
         id: 'action-movies',
         title: 'Blockbuster Action & Adventure',
-        items: (action.results || [])
-          .filter((i: any) => i.backdrop_path)
-          .slice(0, 10)
-          .map((i: any) => formatTmdbItem(i, 'movie', undefined, 'TOP 10')),
+        items: buildRow(action.results, 'movie', 'TOP 10'),
       },
       {
         id: 'top-rated-movies',
         title: 'Critically Acclaimed & Award Winners',
-        items: (topRated.results || [])
-          .filter((i: any) => i.backdrop_path)
-          .slice(0, 10)
-          .map((i: any) => formatTmdbItem(i, 'movie', undefined, 'MOST LIKED')),
+        items: buildRow(topRated.results, 'movie', 'MOST LIKED'),
       },
       {
         id: 'comedy-hits',
         title: 'Laugh-Out-Loud Comedies',
-        items: (comedy.results || [])
-          .filter((i: any) => i.backdrop_path)
-          .slice(0, 10)
-          .map((i: any) => formatTmdbItem(i, 'movie')),
+        items: buildRow(comedy.results, 'movie'),
       },
       {
         id: 'scifi-movies',
         title: 'Sci-Fi & Cosmic Worlds',
-        items: (scifi.results || [])
-          .filter((i: any) => i.backdrop_path)
-          .slice(0, 10)
-          .map((i: any) => formatTmdbItem(i, 'movie')),
+        items: buildRow(scifi.results, 'movie'),
       },
       {
         id: 'thriller-movies',
         title: 'Psychological Thrillers & Mystery',
-        items: (horror.results || [])
-          .filter((i: any) => i.backdrop_path)
-          .slice(0, 10)
-          .map((i: any) => formatTmdbItem(i, 'movie')),
+        items: buildRow(horror.results, 'movie'),
       },
     ];
   } catch (error) {
@@ -586,50 +568,32 @@ export async function getLiveTvRows(): Promise<CategoryRow[]> {
       {
         id: 'trending-tv',
         title: 'Trending Shows Today',
-        items: (trending.results || [])
-          .filter((i: any) => i.backdrop_path)
-          .slice(0, 10)
-          .map((i: any) => formatTmdbItem(i, 'tv', undefined, 'NEW SEASON')),
+        items: buildRow(trending.results, 'tv', 'NEW SEASON'),
       },
       {
         id: 'top-rated-tv',
         title: 'Prime All-Time Best Series',
-        items: (topRated.results || [])
-          .filter((i: any) => i.backdrop_path)
-          .slice(0, 10)
-          .map((i: any) => formatTmdbItem(i, 'tv', undefined, 'MOST LIKED')),
+        items: buildRow(topRated.results, 'tv', 'MOST LIKED'),
       },
       {
         id: 'airing-tv',
         title: 'New Episodes Airing This Week',
-        items: (onAir.results || [])
-          .filter((i: any) => i.backdrop_path)
-          .slice(0, 10)
-          .map((i: any) => formatTmdbItem(i, 'tv', undefined, 'NEW EPISODE')),
+        items: buildRow(onAir.results, 'tv', 'NEW EPISODE'),
       },
       {
         id: 'crime-tv',
         title: 'Gripping Crime & Detective Series',
-        items: (crime.results || [])
-          .filter((i: any) => i.backdrop_path)
-          .slice(0, 10)
-          .map((i: any) => formatTmdbItem(i, 'tv')),
+        items: buildRow(crime.results, 'tv'),
       },
       {
         id: 'scifi-fantasy-tv',
         title: 'Epic Fantasy & Sci-Fi Worlds',
-        items: (scifi.results || [])
-          .filter((i: any) => i.backdrop_path)
-          .slice(0, 10)
-          .map((i: any) => formatTmdbItem(i, 'tv', undefined, 'NEW SERIES')),
+        items: buildRow(scifi.results, 'tv', 'NEW SERIES'),
       },
       {
         id: 'drama-tv',
         title: 'Compelling High-Stakes Dramas',
-        items: (drama.results || [])
-          .filter((i: any) => i.backdrop_path)
-          .slice(0, 10)
-          .map((i: any) => formatTmdbItem(i, 'tv')),
+        items: buildRow(drama.results, 'tv'),
       },
     ];
   } catch (error) {
@@ -682,55 +646,37 @@ export async function getLiveAnimeRows(): Promise<CategoryRow[]> {
         id: 'trending-anime',
         title: 'Trending Anime This Season',
         cardLayout: 'landscape',
-        items: (trending.results || [])
-          .filter((i: any) => i.backdrop_path)
-          .slice(0, 10)
-          .map((i: any) => formatTmdbItem(i, 'tv', undefined, 'NEW EPISODE')),
+        items: buildRow(trending.results, 'tv', 'NEW EPISODE'),
       },
       {
         id: 'top-rated-anime',
         title: 'All-Time Acclaimed Anime Masterpieces',
         cardLayout: 'landscape',
-        items: (topRated.results || [])
-          .filter((i: any) => i.backdrop_path)
-          .slice(0, 10)
-          .map((i: any) => formatTmdbItem(i, 'tv', undefined, 'MOST LIKED')),
+        items: buildRow(topRated.results, 'tv', 'MOST LIKED'),
       },
       {
         id: 'action-shonen-anime',
         title: 'Shonen & Adrenaline Action',
         cardLayout: 'landscape',
-        items: (actionShonen.results || [])
-          .filter((i: any) => i.backdrop_path)
-          .slice(0, 10)
-          .map((i: any) => formatTmdbItem(i, 'tv', undefined, 'NEW SEASON')),
+        items: buildRow(actionShonen.results, 'tv', 'NEW SEASON'),
       },
       {
         id: 'anime-movies',
         title: 'Top Theatrical Anime Movies',
         cardLayout: 'landscape',
-        items: (movies.results || [])
-          .filter((i: any) => i.backdrop_path)
-          .slice(0, 10)
-          .map((i: any) => formatTmdbItem(i, 'movie', undefined, 'NEW MOVIE')),
+        items: buildRow(movies.results, 'movie', 'NEW MOVIE'),
       },
       {
         id: 'fantasy-isekai-anime',
         title: 'Supernatural, Dark Fantasy & Isekai',
         cardLayout: 'landscape',
-        items: (fantasy.results || [])
-          .filter((i: any) => i.backdrop_path)
-          .slice(0, 10)
-          .map((i: any) => formatTmdbItem(i, 'tv')),
+        items: buildRow(fantasy.results, 'tv'),
       },
       {
         id: 'romance-comedy-anime',
         title: 'Comedy & Slice of Life',
         cardLayout: 'landscape',
-        items: (romance.results || [])
-          .filter((i: any) => i.backdrop_path)
-          .slice(0, 10)
-          .map((i: any) => formatTmdbItem(i, 'tv')),
+        items: buildRow(romance.results, 'tv'),
       },
     ];
   } catch (error) {
@@ -769,14 +715,7 @@ export async function searchAnime(query: string): Promise<MediaItem[]> {
  * Fetch Top 10 specifically when region changes
  */
 export async function getTop10ByRegion(region: string): Promise<MediaItem[]> {
-  const regionMap: Record<string, string> = {
-    Pakistan: 'PK',
-    'United States': 'US',
-    'United Kingdom': 'GB',
-    Global: '',
-    India: 'IN',
-  };
-  const regCode = regionMap[region] || 'PK';
+  const regCode = REGION_CODES[region] || 'PK';
 
   try {
     const data = await fetchTmdb('/movie/popular', regCode ? { region: regCode } : {});
@@ -874,269 +813,6 @@ export async function getTvEpisodes(
   }
 }
 
-const DUPAHIYA_EPISODES: EpisodeItem[] = [
-  {
-    num: 1,
-    title: 'AG OG Lo Ji SG',
-    duration: '43min',
-    rating: '13+',
-    airDate: 'Oct 1, 2026',
-    hasCc: true,
-    desc: 'The winter winds bring new chaos to Dhadakpur! Roshni struggles with her studies while Banwari discovers surprising news about the disputed mobile tower land.',
-    stillUrl:
-      'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=500&auto=format&fit=crop',
-  },
-  {
-    num: 2,
-    title: 'Gurudakshina',
-    duration: '40min',
-    rating: '13+',
-    airDate: 'Oct 8, 2026',
-    hasCc: true,
-    desc: 'Banwari is determined to get the mobile tower up- by hook or by crook. Meanwhile, Bhugol takes on an unexpected challenge in the village.',
-    stillUrl:
-      'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=500&auto=format&fit=crop',
-  },
-  {
-    num: 3,
-    title: 'Hastakshar',
-    duration: '39min',
-    rating: '11+',
-    airDate: 'Oct 15, 2026',
-    hasCc: true,
-    desc: "Mithlesh's investigation leads him to Pratham Kumar, closing in on the contract while Banwari rallies local support.",
-    stillUrl:
-      'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=500&auto=format&fit=crop',
-  },
-  {
-    num: 4,
-    title: 'Khaki Wala Gunda',
-    duration: '34min',
-    rating: '11+',
-    airDate: 'Oct 22, 2026',
-    hasCc: true,
-    desc: "Banwari's tower work sparks a village showdown as Pushpalata confronts the local administration and police.",
-    stillUrl:
-      'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?w=500&auto=format&fit=crop',
-  },
-  {
-    num: 5,
-    title: 'Prem Tribhuj',
-    duration: '36min',
-    rating: '13+',
-    airDate: 'Oct 29, 2026',
-    hasCc: true,
-    desc: 'Mithlesh gets his hands on a crucial clue. Desperate to get the villagers to cooperate, an unlikely alliance is formed.',
-    stillUrl:
-      'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=500&auto=format&fit=crop',
-  },
-  {
-    num: 6,
-    title: 'Double Engine',
-    duration: '34min',
-    rating: '13+',
-    airDate: 'Nov 1, 2026',
-    hasCc: true,
-    desc: 'Mithlesh recruits Bhugol, Roshni, and Amavas for a risky undercover operation to unveil the true intentions behind the scheme.',
-    stillUrl:
-      'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=500&auto=format&fit=crop',
-  },
-  {
-    num: 7,
-    title: 'Bloody Beauty',
-    duration: '39min',
-    rating: '7+',
-    airDate: 'Nov 5, 2026',
-    hasCc: true,
-    desc: 'Roshni comes face-to-face with Kuber-he humiliates her, but she refuses to give up her ambitions for Dhadakpur.',
-    stillUrl:
-      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=500&auto=format&fit=crop',
-  },
-  {
-    num: 8,
-    title: 'Pareeksha',
-    duration: '44min',
-    rating: '11+',
-    airDate: 'Nov 7, 2026',
-    hasCc: true,
-    desc: 'Roshni and Bhugol reach the exam center; Kuber refuses to enter as tensions reach boiling point in the dramatic Season 2 conclusion.',
-    stillUrl:
-      'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=500&auto=format&fit=crop',
-  },
-];
-
-const DUPAHIYA_RECOMMENDATIONS: MediaItem[] = [
-  {
-    id: 'dune-prophecy',
-    tmdbId: 104863,
-    title: 'Dune: Prophecy',
-    badge: 'NEW THIS MONTH',
-    rating: '16+',
-    duration: 'Season 1',
-    year: 2026,
-    genre: ['Sci-Fi', 'Drama'],
-    synopsis:
-      'Set 10,000 years before the ascension of Paul Atreides, two Harkonnen sisters combat forces that threaten the future of humankind and establish the fabled sect known as the Bene Gesserit.',
-    backdropUrl:
-      'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=780&auto=format&fit=crop',
-    posterUrl:
-      'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=500&auto=format&fit=crop',
-    type: 'tv',
-    matchScore: 98,
-    voteAverage: 8.8,
-  },
-  {
-    id: 'gladiator-2',
-    tmdbId: 533535,
-    title: 'Gladiator II',
-    badge: 'NEW MOVIE',
-    rating: '18+',
-    duration: '2h 28m',
-    year: 2026,
-    genre: ['Action', 'Drama', 'Adventure'],
-    synopsis:
-      'Years after witnessing the death of Maximus at the hands of his uncle, Lucius must enter the Colosseum after his home is conquered by the tyrannical Emperors who now lead Rome with an iron fist.',
-    backdropUrl:
-      'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=780&auto=format&fit=crop',
-    posterUrl:
-      'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=500&auto=format&fit=crop',
-    type: 'movie',
-    matchScore: 97,
-    voteAverage: 8.5,
-  },
-  {
-    id: 'arcane-s2',
-    tmdbId: 94605,
-    title: 'Arcane: Season 2',
-    badge: 'NEW SEASON',
-    rating: '16+',
-    duration: 'Season 2',
-    year: 2026,
-    genre: ['Animation', 'Sci-Fi', 'Action'],
-    synopsis:
-      'The war between Piltover and Zaun escalates to astronomical heights as Jinx and Vi find themselves on opposite sides of destiny in the final chapter of the critically acclaimed phenomenon.',
-    backdropUrl:
-      'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=780&auto=format&fit=crop',
-    posterUrl:
-      'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=500&auto=format&fit=crop',
-    type: 'tv',
-    isAnime: true,
-    matchScore: 99,
-    voteAverage: 9.2,
-  },
-  {
-    id: 'red-one',
-    tmdbId: 845781,
-    title: 'Red One',
-    badge: 'NEW MOVIE',
-    rating: '13+',
-    duration: '2h 03m',
-    year: 2026,
-    genre: ['Action', 'Comedy', 'Fantasy'],
-    synopsis:
-      'When Santa Claus is kidnapped from the North Pole, the head of E.L.F. security must team up with the world’s most notorious bounty hunter in a globe-trotting mission to save the holiday.',
-    backdropUrl:
-      'https://images.unsplash.com/photo-1512389142860-9c449e58a543?w=780&auto=format&fit=crop',
-    posterUrl:
-      'https://images.unsplash.com/photo-1512389142860-9c449e58a543?w=500&auto=format&fit=crop',
-    type: 'movie',
-    matchScore: 92,
-    voteAverage: 7.8,
-  },
-  {
-    id: 'the-penguin',
-    tmdbId: 194764,
-    title: 'The Penguin',
-    badge: 'MOST LIKED',
-    rating: '18+',
-    duration: 'Season 1',
-    year: 2026,
-    genre: ['Crime', 'Drama'],
-    synopsis:
-      'Following the events of The Batman, Oswald Cobblepot navigates the criminal underworld of Gotham City to seize power amid the vacuum left by Carmine Falcone.',
-    backdropUrl:
-      'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=780&auto=format&fit=crop',
-    posterUrl:
-      'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=500&auto=format&fit=crop',
-    type: 'tv',
-    matchScore: 96,
-    voteAverage: 8.8,
-  },
-  {
-    id: 'panchayat',
-    tmdbId: 202,
-    title: 'Panchayat',
-    badge: 'TOP 10',
-    rating: '16+',
-    duration: 'Season 3',
-    year: 2026,
-    genre: ['Comedy', 'Drama'],
-    synopsis:
-      'An engineering graduate takes up a job as a secretary of a gram panchayat in a remote village, now navigating intense local elections.',
-    backdropUrl:
-      'https://images.unsplash.com/photo-1509198397868-475647b2a1e5?w=780&auto=format&fit=crop',
-    posterUrl:
-      'https://images.unsplash.com/photo-1509198397868-475647b2a1e5?w=500&auto=format&fit=crop',
-    type: 'tv',
-    matchScore: 98,
-    voteAverage: 8.9,
-  },
-  {
-    id: 'aspirants',
-    tmdbId: 203,
-    title: 'Aspirants',
-    rating: '16+',
-    duration: 'Season 2',
-    year: 2026,
-    genre: ['Drama'],
-    synopsis:
-      'The journey of three UPSC aspirants navigating friendship, ambition, and heartbreak in Old Rajinder Nagar.',
-    backdropUrl:
-      'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?w=780&auto=format&fit=crop',
-    posterUrl:
-      'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?w=500&auto=format&fit=crop',
-    type: 'tv',
-    matchScore: 96,
-    voteAverage: 8.6,
-  },
-  {
-    id: 'mirzapur',
-    tmdbId: 206,
-    title: 'Mirzapur',
-    badge: 'TOP 10',
-    rating: '18+',
-    duration: 'Season 3',
-    year: 2026,
-    genre: ['Crime', 'Action'],
-    synopsis:
-      'A shocking incident at a wedding procession ignites a brutal gang war for the throne of Mirzapur.',
-    backdropUrl:
-      'https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?w=780&auto=format&fit=crop',
-    posterUrl:
-      'https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?w=500&auto=format&fit=crop',
-    type: 'tv',
-    matchScore: 97,
-    voteAverage: 8.7,
-  },
-  {
-    id: 'raakh',
-    tmdbId: 201,
-    title: 'Raakh',
-    rating: '16+',
-    duration: '2h 10m',
-    year: 2025,
-    genre: ['Crime', 'Drama'],
-    synopsis: 'A gritty crime thriller uncovering deceit in a dusty heartland town.',
-    backdropUrl:
-      'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=780&auto=format&fit=crop',
-    posterUrl:
-      'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=500&auto=format&fit=crop',
-    type: 'movie',
-    matchScore: 94,
-    voteAverage: 8.1,
-  },
-];
-
 export function getFallbackStreamingRows(region: string = 'Pakistan'): CategoryRow[] {
   return [
     {
@@ -1173,14 +849,14 @@ export function getFallbackStreamingRows(region: string = 'Pakistan'): CategoryR
       title: 'Top TV',
       seeMoreLink: '/tv',
       cardLayout: 'landscape',
-      items: DUPAHIYA_RECOMMENDATIONS.filter((i) => i.type === 'tv').concat(DUPAHIYA_RECOMMENDATIONS),
+      items: DUPAHIYA_RECOMMENDATIONS.filter((i) => i.type === 'tv'),
     },
     {
       id: 'top-movies',
       title: 'Top movies',
       seeMoreLink: '/movies',
       cardLayout: 'landscape',
-      items: DUPAHIYA_RECOMMENDATIONS.filter((i) => i.type === 'movie').concat(DUPAHIYA_RECOMMENDATIONS),
+      items: DUPAHIYA_RECOMMENDATIONS.filter((i) => i.type === 'movie'),
     },
     {
       id: 'comedy-tv',
@@ -1199,82 +875,27 @@ export function getFallbackStreamingRows(region: string = 'Pakistan'): CategoryR
   ];
 }
 
-const DUPAHIYA_DETAILS: FullMediaDetail = {
-  id: 'dupahiya',
-  tmdbId: 998822,
-  title: 'Dupahiya',
-  originalTitle: 'Dupahiya',
-  tagline: 'Dhadakpur is back with a new wave of chaos',
-  synopsis:
-    "Dhadakpur is back! Banwari's barren land is chosen for a mobile tower-but villagers link everything from typhoid to tsunamis to it. Bhugol is famous now, but only as a female influencer. Roshni's SSC challenge seems insurmountable but Amavas is right there to shake things up.",
-  backdropUrl: '/api/media/media_1791277209569.png',
-  posterUrl:
-    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=500&auto=format&fit=crop',
-  year: 2026,
-  duration: '2 seasons',
-  rating: '13+',
-  voteAverage: 8.4,
-  imdbRating: '8.4/10',
-  genres: ['Comedy', 'Drama'],
-  cast: [
-    'Gajraj Rao',
-    'Renuka Shahane',
-    'Sparsh Shrivastava',
-    'Bhuvan Arora',
-    'Shivani Raghuvanshi',
-    'Dinesh Lal Yadav (Nirahua)',
-    'Yashpal Sharma',
-  ],
-  directors: ['Sonam Nair'],
-  producers: ['Salona Bains Joshi', 'Shubh Shivdasani'],
-  studio: 'Amazon Studios',
-  trailerKey: null,
-  advisory:
-    'violence, substance use, smoking, foul language, Flashing lights and strobing patterns might affect photosensitive viewers',
-  audioLanguages: [
-    'हिन्दी',
-    'हिन्दी [ऑडियो विवरण]',
-    'हिन्दी Dialogue Boost: Medium',
-    'हिन्दी Dialogue Boost: High',
-    'English',
-  ],
-  subtitles: ['English [CC]', 'हिन्दी [CC]', 'العربية', 'Français', 'Español'],
-  recommendations: DUPAHIYA_RECOMMENDATIONS,
-  type: 'tv',
-  isOriginal: true,
-  seasonsCount: 2,
-  currentSeason: 2,
-  episodes: DUPAHIYA_EPISODES,
-};
-
 /**
  * Fetch full details for the dedicated Prime Video-style Detail Page
  */
 export async function getFullMediaDetails(id: string): Promise<FullMediaDetail> {
-  const isDupahiya =
-    !id ||
-    id === 'dupahiya' ||
-    id === 'the-love-hypothesis' ||
-    id.toLowerCase().includes('dupahiya') ||
-    id === 'default';
-
-  if (isDupahiya) {
-    return DUPAHIYA_DETAILS;
-  }
-
   const rawType: 'movie' | 'tv' = id.startsWith('tv-') ? 'tv' : 'movie';
-  const rawNumericId = parseInt(id.replace(/\D/g, ''), 10) || 998822;
+  const rawNumericId = parseInt(id.replace(/\D/g, ''), 10);
+
+  if (!rawNumericId) {
+    throw new Error('Invalid media ID');
+  }
 
   try {
     const data = await fetchTmdb(`/${rawType}/${rawNumericId}`, {
       append_to_response: 'credits,recommendations,videos',
     });
 
-    const title = data.title || data.name || 'Dupahiya';
+    const title = data.title || data.name || 'Untitled';
     const releaseYear =
       data.release_date || data.first_air_date
         ? new Date(data.release_date || data.first_air_date).getFullYear()
-        : 2026;
+        : new Date().getFullYear();
     const duration = data.runtime
       ? `${Math.floor(data.runtime / 60)} h ${data.runtime % 60} min`
       : data.number_of_seasons
@@ -1310,17 +931,21 @@ export async function getFullMediaDetails(id: string): Promise<FullMediaDetail> 
       try {
         episodes = await getTvEpisodes(data.id, 1);
       } catch {
-        episodes = DUPAHIYA_EPISODES;
+        episodes = [];
       }
     }
+
+    // Languages and subtitles from TMDB
+    const audioLangs = (data.spoken_languages || []).map((l: any) => l.english_name || l.name);
+    const subLangs = ['English', 'Spanish', 'French', 'Arabic']; // Standard fallbacks
 
     return {
       id: `${rawType}-${data.id}`,
       tmdbId: data.id,
       title,
       originalTitle: data.original_title || data.original_name,
-      tagline: data.tagline,
-      synopsis: data.overview || DUPAHIYA_DETAILS.synopsis,
+      tagline: data.tagline || '',
+      synopsis: data.overview || 'No synopsis available.',
       backdropUrl,
       posterUrl,
       year: releaseYear,
@@ -1328,18 +953,18 @@ export async function getFullMediaDetails(id: string): Promise<FullMediaDetail> 
       rating: '13+',
       voteAverage: typeof data.vote_average === 'number' ? data.vote_average : 7.5,
       imdbRating: imdb,
-      genres: data.genres?.length ? data.genres.map((g: any) => g.name) : ['Comedy', 'Drama'],
-      cast: cast.length ? cast : DUPAHIYA_DETAILS.cast,
-      directors: directors.length ? directors : DUPAHIYA_DETAILS.directors,
-      producers: producers.length ? producers : DUPAHIYA_DETAILS.producers,
-      studio: 'Amazon Studios',
+      genres: data.genres?.length ? data.genres.map((g: any) => g.name) : [],
+      cast: cast.length ? cast : [],
+      directors: directors.length ? directors : [],
+      producers: producers.length ? producers : [],
+      studio: data.production_companies?.[0]?.name || '',
       trailerKey: trailer,
       advisory: 'violence, substance use, foul language',
-      audioLanguages: DUPAHIYA_DETAILS.audioLanguages,
-      subtitles: DUPAHIYA_DETAILS.subtitles,
-      recommendations: recs.length ? recs : DUPAHIYA_RECOMMENDATIONS,
+      audioLanguages: audioLangs.length ? audioLangs : ['English'],
+      subtitles: subLangs,
+      recommendations: recs,
       type: rawType,
-      isOriginal: true,
+      isOriginal: false,
       isAnime:
         (data.genres || []).some(
           (g: any) => g.id === 16 || g.name?.toLowerCase() === 'animation'
@@ -1347,11 +972,11 @@ export async function getFullMediaDetails(id: string): Promise<FullMediaDetail> 
         (data.original_language === 'ja' || (data.origin_country || []).includes('JP')),
       seasonsCount: data.number_of_seasons || 1,
       currentSeason: 1,
-      episodes: episodes.length ? episodes : DUPAHIYA_EPISODES,
+      episodes: episodes,
     };
   } catch (error) {
     console.error('Failed to fetch details:', error);
-    return DUPAHIYA_DETAILS;
+    throw error;
   }
 }
 

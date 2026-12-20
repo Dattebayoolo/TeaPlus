@@ -5,6 +5,9 @@ import vm from 'node:vm';
 import type { ZangetsuManifest, ZangetsuSource } from '@/types/provider';
 
 const DEFAULT_REPO_RAW = 'https://raw.githubusercontent.com/Spyou/zangetsu-providers/main';
+// Official extension repository used when the user has not configured a repo.
+// Without a default source the manifest is empty and no title can play.
+const OFFICIAL_REPO_URL = 'https://github.com/Spyou/zangetsu-providers';
 
 // ── Timeouts & Limits ─────────────────────────────────────────────────────────
 /** Per-HTTP-request timeout inside provider sandbox */
@@ -335,11 +338,6 @@ export function manifestCandidates(rawInput: string): string[] {
     }
     const [owner, repoRaw, kind, branch, ...rest] = parts;
     const repo = repoRaw.replace(/\.git$/i, '');
-    
-    // If it's already a raw URL or points to index.json, use it
-    if (parsed.hostname === 'raw.githubusercontent.com') {
-      return [input];
-    }
 
     if ((kind === 'blob' || kind === 'tree') && branch) {
       const path =
@@ -440,17 +438,10 @@ export async function loadManifest(customRepoUrl?: string): Promise<ManifestLoad
     };
   }
 
-  // If no customRepoUrl is provided and we are not using the official repo as a hardcoded default anymore,
-  // we just return the fallback (empty) manifest unless a specific repo is requested.
-  if (!customRepoUrl) {
-    return {
-      manifest: FALLBACK_MANIFEST,
-      manifestUrl: '',
-      usingFallback: true,
-    };
-  }
-
-  const candidates = manifestCandidates(customRepoUrl);
+  // When no custom repo is supplied, fall back to the official extension
+  // repository so there is always a default set of sources available.
+  const repoUrl = customRepoUrl || OFFICIAL_REPO_URL;
+  const candidates = manifestCandidates(repoUrl);
   let lastError: unknown;
 
   for (const url of candidates) {
@@ -462,7 +453,7 @@ export async function loadManifest(customRepoUrl?: string): Promise<ManifestLoad
       return { manifest, manifestUrl: url, usingFallback: false };
     } catch (err) {
       lastError = err;
-      if (customRepoUrl && shouldTryNextCandidate(err)) continue;
+      if (shouldTryNextCandidate(err)) continue;
       break;
     }
   }
