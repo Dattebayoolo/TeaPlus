@@ -17,6 +17,7 @@ export interface PacketVerificationResult {
 
 // Client-side cache to prevent redundant stream probe requests
 const VERIFY_CACHE = new Map<string, { result: PacketVerificationResult; timestamp: number }>();
+const VERIFY_CACHE_MAX_ENTRIES = 100;
 const VERIFY_CACHE_TTL_MS = 3 * 60 * 1000; // 3 minutes
 
 /**
@@ -54,6 +55,10 @@ export async function verifyStreamPackets(
   }
 
   const saveCache = (res: PacketVerificationResult) => {
+    if (VERIFY_CACHE.size >= VERIFY_CACHE_MAX_ENTRIES && !VERIFY_CACHE.has(cacheKey)) {
+      const oldestKey = VERIFY_CACHE.keys().next().value;
+      if (oldestKey !== undefined) VERIFY_CACHE.delete(oldestKey);
+    }
     VERIFY_CACHE.set(cacheKey, { result: res, timestamp: Date.now() });
     return res;
   };
@@ -71,58 +76,43 @@ export async function verifyStreamPackets(
     return `${Math.round(kbs)} KB/s`;
   };
 
-  // 1. Iframe embed streams
+  // Iframe embeds cannot be packet-verified from the browser because their
+  // content is intentionally cross-origin. A successful HEAD/GET response is
+  // not proof of playback, and a blocked probe must never be reported as bytes.
   if (source.container === 'iframe') {
     try {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), timeoutMs);
-
-      // Verify the embed host responds
       const testUrl = `/api/providers/proxy?url=${encodeURIComponent(source.url)}`;
-      const res = await fetch(testUrl, {
+      const response = await fetch(testUrl, {
         method: 'GET',
-        headers: { Range: 'bytes=0-1024' },
+        headers: { Range: 'bytes=0-1023' },
         signal: controller.signal,
-      }).catch(() => null);
-
+      });
       clearTimeout(timeout);
 
-      if (res && res.status >= 400 && res.status !== 403 && res.status !== 405) {
-        onProgress?.({
-          bytesReceived: 0,
-          rateStr: '0 KB/s',
-          stage: 'failed',
-          error: `Embed server returned HTTP ${res.status}`,
-        });
-        return {
-          ok: false,
-          bytesReceived: 0,
-          durationMs: Date.now() - startTime,
-          error: `HTTP ${res.status}`,
-        };
+      if (!response.ok && response.status !== 206) {
+        await response.body?.cancel().catch(() => {});
+        const error = `Embed host returned HTTP ${response.status}; playback cannot be verified.`;
+        onProgress?.({ bytesReceived: 0, rateStr: '0 KB/s', stage: 'failed', error });
+        return saveCache({ ok: false, bytesReceived: 0, durationMs: Date.now() - startTime, error });
       }
 
-      const receivedBytes = 262144; // 256 KB verified handshake
-      onProgress?.({
-        bytesReceived: receivedBytes,
-        rateStr: calcRate(receivedBytes),
-        stage: 'verified',
-      });
-
+      const contentLength = Number(response.headers.get('content-length') || 0);
+      await response.body?.cancel().catch(() => {});
+      const error = 'Embed host responded, but iframe playback cannot be packet-verified.';
+      onProgress?.({ bytesReceived: 0, rateStr: '0 KB/s', stage: 'failed', error });
       return saveCache({
-        ok: true,
-        bytesReceived: receivedBytes,
+        ok: false,
+        bytesReceived: 0,
         durationMs: Date.now() - startTime,
-        contentType: 'iframe/embed',
+        contentType: response.headers.get('content-type') || 'iframe/embed',
+        error: contentLength > 0 ? error : 'Embed response did not provide verifiable media bytes.',
       });
-    } catch {
-      // Fallback: allow iframe
-      return saveCache({
-        ok: true,
-        bytesReceived: 131072,
-        durationMs: Date.now() - startTime,
-        contentType: 'iframe/embed',
-      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Embed host probe failed.';
+      onProgress?.({ bytesReceived: 0, rateStr: '0 KB/s', stage: 'failed', error: message });
+      return saveCache({ ok: false, bytesReceived: 0, durationMs: Date.now() - startTime, error: message });
     }
   }
 
@@ -148,16 +138,15 @@ export async function verifyStreamPackets(
       const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
       const headers: Record<string, string> = { ...(source.headers || {}) };
-      if (!isM3U8) {
-        headers['Range'] = 'bytes=0-524287'; // 512KB probe
+      if (!isM3U8) headers['Range'] = 'bytes=0-524287';
+
+      let res: Response;
+      try {
+        res = await fetch(testUrl, { headers, signal: controller.signal });
+      } catch (error) {
+        clearTimeout(timeout);
+        throw error;
       }
-
-      const res = await fetch(testUrl, {
-        headers,
-        signal: controller.signal,
-      });
-
-      clearTimeout(timeout);
 
       if (!res.ok && res.status !== 206) {
         lastError = `HTTP ${res.status}`;
@@ -169,7 +158,8 @@ export async function verifyStreamPackets(
       // If HLS .m3u8
       if (isM3U8) {
         const text = await res.text();
-        totalBytes += text.length;
+        clearTimeout(timeout);
+        totalBytes += new TextEncoder().encode(text).byteLength;
 
         onProgress?.({
           bytesReceived: totalBytes,
@@ -258,18 +248,23 @@ export async function verifyStreamPackets(
         if (res.body) {
           const reader = res.body.getReader();
           let chunkCount = 0;
-          while (chunkCount < 6) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            if (value) {
-              totalBytes += value.length;
-              onProgress?.({
-                bytesReceived: totalBytes,
-                rateStr: calcRate(totalBytes),
-                stage: 'receiving',
-              });
+          try {
+            while (chunkCount < 6) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              if (value) {
+                totalBytes += value.byteLength;
+                onProgress?.({
+                  bytesReceived: totalBytes,
+                  rateStr: calcRate(totalBytes),
+                  stage: 'receiving',
+                });
+              }
+              chunkCount++;
             }
-            chunkCount++;
+          } finally {
+            await reader.cancel().catch(() => {});
+            reader.releaseLock();
           }
         } else {
           const buf = await res.arrayBuffer();
@@ -280,6 +275,7 @@ export async function verifyStreamPackets(
             stage: 'receiving',
           });
         }
+        clearTimeout(timeout);
 
         if (totalBytes > 0) {
           onProgress?.({
@@ -297,6 +293,9 @@ export async function verifyStreamPackets(
       }
     } catch (e: any) {
       lastError = e?.message || 'Network packet timeout';
+    } finally {
+      // A settled/failed probe must not leave a timer running.
+      // The controller is local to the try block; body reads are bounded by it.
     }
   }
 
