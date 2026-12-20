@@ -1,0 +1,242 @@
+.extensions-page {
+  min-height: 100vh;
+  background: #000;
+  color: #fff;
+}
+
+.extensions-main {
+  width: min(1320px, 100%);
+  margin: 0 auto;
+  padding: clamp(2rem, 5vw, 4.5rem) clamp(1.25rem, 4vw, 3rem) 3rem;
+}
+
+.extensions-hero {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 2rem;
+  padding: clamp(1.5rem, 4vw, 3rem);
+  border: 1px solid #303030;
+  border-radius: 22px;
+  background: radial-gradient(ellipse at 85% 10%, #222, #0c0c0c 65%);
+}
+
+.extensions-eyebrow,
+.extensions-section-heading p {
+  color: #67d4fa;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.extensions-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.extensions-eyebrow span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #67d4fa;
+  box-shadow: 0 0 12px #3198bd;
+}
+
+.extensions-hero h1 {
+  margin: 0.5rem 0;
+  font-size: clamp(2.75rem, 6vw, 5rem);
+  font-weight: 800;
+  letter-spacing: -0.06em;
+  line-height: 1.02;
+}
+
+.extensions-hero-copy > p {
+  max-width: 48ch;
+  color: #bdbdbd;
+  font-size: clamp(1rem, 1.5vw, 1.12rem);
+  line-height: 1.55;
+}
+
+.extensions-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-top: 1.5rem;
+}
+
+.extensions-primary,
+.extensions-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  padding: 0.65rem 1.15rem;
+  border: 1px solid #4a4a4a;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.extensions-primary {
+  background: #fff;
+  color: #000;
+  border-color: #fff;
+}
+
+.extensions-primary:hover {
+  background: #dedede;
+}
+
+.extensions-secondary {
+  background: #181818;
+  color: #fff;
+}
+
+.extensions-secondary:hover {
+  background: #292929;
+}
+
+.extensions-hero-summary {
+  display: flex;
+  align-items: center;
+  gap: 1.3rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid #303030;
+  border-radius: 16px;
+  background: #101010;
+}
+
+.extensions-hero-icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border: 1px solid #343434;
+  border-radius: 14px;
+  color: #67d4fa;
+  background: #1b1b1b;
+}
+
+.extensions-hero-summary strong,
+.extensions-hero-summary span {
+  display: block;
+}
+
+.extensions-hero-summary strong {
+  font-size: 1.5rem;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.extensions-hero-summary span {
+  color: #aaa;
+  font-size: 0.75rem;
+}
+
+.extensions-section-heading {
+  margin: clamp(2rem, 4vw, 3.5rem) 0 1.25rem;
+}
+
+.extensions-section-heading h2 {
+  margin-top: 0.25rem;
+  font-size: clamp(1.6rem, 3vw, 2.2rem);
+  font-weight: 750;
+  letter-spacing: -0.04em;
+}
+
+.extensions-page .filter-bar-container {
+  border: 0;
+  background: transparent;
+}
+
+.extensions-page .filter-pill,
+.extensions-page .providers-search-input-wrap,
+.extensions-page .providers-search-field {
+  background-color: #141414;
+  border-color: #343434;
+  color: #e7e7e7;
+}
+
+.extensions-page .filter-pill-active {
+  background: #fff;
+  border-color: #fff;
+  color: #000;
+}
+
+.extensions-page .extensions-cards-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 1rem;
+}
+
+.extensions-page .extension-item-card {
+  padding: 1.2rem;
+  border: 1px solid #303030;
+  border-radius: 17px;
+  background: #101010;
+  backdrop-filter: none;
+}
+
+.extensions-page .extension-item-card.installed {
+  border-color: #37515c;
+  background: #131313;
+}
+
+.extensions-page .extension-item-card:hover {
+  border-color: #555;
+}
+
+.extensions-page .extension-icon-box {
+  border-radius: 12px;
+  background: #202020;
+  border-color: #383838;
+}
+
+.extensions-page .extension-tag-pill {
+  border-radius: 999px;
+  background: #222;
+  border-color: #353535;
+}
+
+.extensions-page .extension-card-actions {
+  padding-top: 0.85rem;
+  border-color: #292929;
+}
+
+.extensions-page .extension-description {
+  color: #bcbcbc;
+}
+
+.extensions-page .modal-dialog {
+  background: #101010;
+  border: 1px solid #363636;
+  border-radius: 18px;
+}
+
+.extensions-page :focus-visible {
+  outline: 2px solid #67d4fa;
+  outline-offset: 3px;
+}
+
+@media (max-width: 760px) {
+  .extensions-hero {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1.25rem;
+  }
+
+  .extensions-hero-summary {
+    justify-content: space-around;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .extensions-page .extension-item-card {
+    transition: none;
+    transform: none;
+  }
+}

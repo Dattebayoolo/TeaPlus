@@ -171,8 +171,8 @@ export async function GET(request: Request) {
       });
     }
 
-    // For video ts segments or binary chunks, stream arrayBuffer
-    const buffer = await res.arrayBuffer();
+    // Forward binary media as it arrives. A full-file buffer delays playback
+    // for large MKV sources and prevents the transcoder from starting promptly.
     const responseHeaders: Record<string, string> = {
       'Content-Type': contentType || 'video/MP2T',
       'Access-Control-Allow-Origin': '*',
@@ -187,7 +187,7 @@ export async function GET(request: Request) {
       if (contentLength) responseHeaders['Content-Length'] = contentLength;
     }
 
-    return new NextResponse(buffer, {
+    return new NextResponse(res.body, {
       status: res.status,
       headers: responseHeaders,
     });

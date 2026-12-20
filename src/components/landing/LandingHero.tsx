@@ -2,81 +2,80 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ChevronRightIcon } from '@/components/Icons';
+import { PlayIcon } from '@/components/Icons';
 
-const PORTALS = [
-  {
-    title: 'Movies',
-    description: 'Feature films in 4K HDR.',
-    href: '/movies',
-  },
-  {
-    title: 'TV Shows',
-    description: 'Full seasons and episode guides.',
-    href: '/tv',
-  },
-  {
-    title: 'Anime',
-    description: 'Seasonal series in sub and dub.',
-    href: '/anime',
-  },
-  {
-    title: 'Extensions',
-    description: 'Connect and manage stream sources.',
-    href: '/providers',
-  },
-];
-
-export const LandingHero: React.FC = () => {
+export function LandingHero() {
   return (
     <section id="overview" className="lp-hero" aria-labelledby="landing-hero-heading">
-      <div className="lp-hero-glow" aria-hidden="true" />
-
-      <div className="lp-container lp-hero-inner">
-        <div className="lp-hero-copy">
-          <p className="lp-kicker">Streaming</p>
-          <h1 id="landing-hero-heading" className="lp-hero-title">
-            Movies, TV, and anime.
-            <br />
-            <span className="lp-accent">All in one place.</span>
-          </h1>
-
-          <p className="lp-hero-subtitle">
-            Browse movies, series, and anime, then watch in the browser with subtitles, a watchlist,
-            and playback that follows your connection.
-          </p>
-
-          <div className="lp-hero-actions">
-            <Link href="/browse" className="lp-btn-primary">
-              <span>Start watching</span>
-              <ChevronRightIcon size={17} />
-            </Link>
-            <Link href="#plans" className="lp-btn-secondary">
-              <span>See plans</span>
-            </Link>
-          </div>
-
-          <ul className="lp-hero-meta">
-            <li>Browser playback</li>
-            <li>Subtitles</li>
-            <li>Watchlist</li>
-          </ul>
-        </div>
-
-        <nav className="lp-portals" aria-label="Browse Tea+ sections">
-          {PORTALS.map((portal) => (
-            <Link key={portal.href} href={portal.href} className="lp-portal-card">
-              <div className="lp-portal-text">
-                <h2 className="lp-portal-title">{portal.title}</h2>
-                <p className="lp-portal-desc">{portal.description}</p>
-              </div>
-              <span className="lp-portal-arrow" aria-hidden="true">
-                <ChevronRightIcon size={18} />
+      <svg className="lp-flame-defs" aria-hidden="true" focusable="false">
+        <defs>
+          <filter id="lp-flame-distortion" x="-30%" y="-60%" width="160%" height="220%">
+            <feTurbulence
+              type="fractalNoise"
+              baseFrequency="0.025 0.055"
+              numOctaves="2"
+              seed="8"
+              x="0"
+              y="0"
+              width="160"
+              height="160"
+              stitchTiles="stitch"
+              result="noiseTile"
+            />
+            <feTile in="noiseTile" x="-160" y="-320" width="480" height="800" result="tiledNoise" />
+            <feOffset in="tiledNoise" dy="0" result="risingNoise">
+              <animate attributeName="dy" from="0" to="-160" dur="2s" repeatCount="indefinite" />
+            </feOffset>
+            <feMorphology in="SourceAlpha" operator="dilate" radius="3" result="expanded" />
+            <feComposite in="expanded" in2="SourceAlpha" operator="out" result="edge" />
+            <feDisplacementMap
+              in="edge"
+              in2="risingNoise"
+              scale="10"
+              xChannelSelector="R"
+              yChannelSelector="G"
+              result="flameEdge"
+            />
+            <feFlood floodColor="#ff4058" result="flameColor" />
+            <feComposite in="flameColor" in2="flameEdge" operator="in" result="coloredEdge" />
+            <feGaussianBlur in="coloredEdge" stdDeviation="4" result="glow" />
+            <feMerge>
+              <feMergeNode in="glow" />
+              <feMergeNode in="coloredEdge" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+      </svg>
+      <div className="lp-container">
+        <div className="lp-hero-inner">
+          <div className="lp-hero-copy">
+            <p className="lp-kicker">
+              <span className="lp-live-dot" /> Your streaming hub
+            </p>
+            <h1 id="landing-hero-heading" className="lp-hero-title">
+              <span className="lp-title-word">Find</span>{' '}
+              <span className="lp-title-word">your</span>{' '}
+              <span className="lp-title-word">next</span>{' '}
+              <span className="lp-title-word">
+                watch<span className="lp-accent">.</span>
               </span>
-            </Link>
-          ))}
-        </nav>
+            </h1>
+            <p className="lp-hero-subtitle">
+              Discover movies, TV shows, and anime in one beautifully simple browser experience.
+              Save your favorites and pick up where you left off.
+            </p>
+            <div className="lp-hero-actions">
+              <Link href="/browse" className="lp-btn-primary">
+                <PlayIcon size={17} /> <span>Explore catalog</span>
+              </Link>
+              <Link href="#plans" className="lp-btn-secondary">
+                See plans
+              </Link>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   );
-};
+}

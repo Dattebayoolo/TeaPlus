@@ -4,8 +4,6 @@ import React from 'react';
 import Link from 'next/link';
 import { ChevronRightIcon } from '@/components/Icons';
 
-const FACTS = ['Movies', 'Series', 'Anime', 'Extensions'];
-
 const PILLARS = [
   {
     index: '01',
@@ -54,18 +52,14 @@ export const BrandMarkSection: React.FC = () => {
   return (
     <section id="brand" className="lp-section lp-brand" aria-labelledby="brand-heading">
       <div className="lp-container lp-brand-inner">
-        <p className="lp-kicker">The mark</p>
+        <div className="lp-galaxy" aria-hidden="true" />
+        <p className="lp-kicker">The brand</p>
         <h2 id="brand-heading" className="lp-brand-word">
           Tea<span className="lp-accent">+</span>
         </h2>
         <p className="lp-brand-line">
-          A black canvas, a cyan plus, and a catalog that stays in the browser.
+          A bold wordmark, a signature plus, and a cinematic black canvas. This is Tea+.
         </p>
-        <ul className="lp-brand-facts">
-          {FACTS.map((fact) => (
-            <li key={fact}>{fact}</li>
-          ))}
-        </ul>
       </div>
     </section>
   );

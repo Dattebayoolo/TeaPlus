@@ -1,0 +1,195 @@
+.watchlist-page {
+  background: #000;
+  color: #fff;
+  min-height: 100vh;
+}
+
+.watchlist-page .mystuff-page-container {
+  width: min(1400px, 100%);
+  padding: clamp(2rem, 5vw, 4.5rem) clamp(1.25rem, 4vw, 3rem) 4rem;
+}
+
+.watchlist-hero {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 2rem;
+  padding: clamp(1.5rem, 4vw, 3rem);
+  border: 1px solid #303030;
+  border-radius: 22px;
+  background: radial-gradient(ellipse at 85% 10%, #222, #0c0c0c 65%);
+}
+
+.watchlist-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: #67d4fa;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.watchlist-hero h1 {
+  margin: 0.5rem 0;
+  font-size: clamp(2.75rem, 6vw, 5rem);
+  font-weight: 800;
+  letter-spacing: -0.06em;
+  line-height: 1.02;
+}
+
+.watchlist-hero-copy {
+  color: #bdbdbd;
+  font-size: clamp(1rem, 1.5vw, 1.12rem);
+  line-height: 1.55;
+}
+
+.watchlist-hero-actions {
+  margin-top: 1.4rem;
+}
+
+.watchlist-primary-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.65rem 1.2rem;
+  border-radius: 999px;
+  background: #fff;
+  color: #000;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.watchlist-primary-link:hover {
+  background: #ddd;
+}
+
+.watchlist-summary {
+  display: flex;
+  gap: 1.5rem;
+  padding: 1rem 1.4rem;
+  border: 1px solid #303030;
+  border-radius: 16px;
+  background: #101010;
+}
+
+.watchlist-summary strong,
+.watchlist-summary span {
+  display: block;
+}
+
+.watchlist-summary strong {
+  font-size: 1.6rem;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.watchlist-summary span {
+  color: #aaa;
+  font-size: 0.75rem;
+}
+
+.watchlist-page .mystuff-header {
+  margin: clamp(2rem, 4vw, 3.5rem) 0 1.5rem;
+  padding-bottom: 1rem;
+  border-color: #292929;
+  gap: 1rem;
+}
+
+.watchlist-page .mystuff-title {
+  font-size: clamp(1.6rem, 3vw, 2.2rem);
+  letter-spacing: -0.04em;
+}
+
+.watchlist-page .mystuff-title-group {
+  justify-content: space-between;
+}
+
+.watchlist-page .mystuff-subtitle,
+.watchlist-page .mystuff-count {
+  color: #aaa;
+}
+
+.watchlist-page .mystuff-tab-btn,
+.watchlist-page .mystuff-select,
+.watchlist-page .mystuff-view-switcher {
+  background: #141414;
+  border-color: #343434;
+  color: #ccc;
+}
+
+.watchlist-page .mystuff-tab-btn.active,
+.watchlist-page .view-mode-btn.is-active {
+  background: #fff;
+  color: #000;
+}
+
+.watchlist-page .mystuff-tab-btn.active {
+  border-color: #fff;
+}
+
+.watchlist-page .showcase-item-card,
+.watchlist-page .empty-state-card {
+  background: #101010;
+  border: 1px solid #303030;
+  border-radius: 18px;
+}
+
+.watchlist-page .empty-state-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border: 1px solid #343434;
+  border-radius: 16px;
+  background: #1b1b1b;
+  color: #67d4fa;
+}
+
+.watchlist-page .primary-pill-link,
+.watchlist-page .secondary-pill-link {
+  border-radius: 999px;
+  font-size: 0.88rem;
+}
+
+.watchlist-page .primary-pill-link {
+  background: #fff;
+  color: #000;
+}
+
+.watchlist-page .secondary-pill-link {
+  background: #181818;
+  border-color: #444;
+}
+
+.watchlist-page .mystuff-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+  gap: 1rem;
+}
+
+.watchlist-page :focus-visible {
+  outline: 2px solid #67d4fa;
+  outline-offset: 3px;
+}
+
+@media (max-width: 760px) {
+  .watchlist-hero {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1.25rem;
+  }
+
+  .watchlist-summary {
+    justify-content: space-around;
+  }
+
+  .watchlist-page .empty-state-card {
+    padding: 2rem 1.25rem;
+  }
+
+  .watchlist-page .empty-state-actions {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}

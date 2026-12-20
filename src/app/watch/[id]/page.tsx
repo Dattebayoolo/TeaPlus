@@ -30,12 +30,26 @@ import {
   ListIcon,
   ToggleGoldBadgeIcon,
 } from '@/components/Icons';
-import { WavyProgressIndicator, ExpressiveShapeIcon } from '@/components/m3/ExpressiveShapes';
+import { WatchLoadingScreen } from '@/components/WatchLoadingScreen';
 
 declare global {
   interface Window {
     Hls?: any;
   }
+}
+
+function isMatroskaSource(value: string) {
+  // Some sources put the filename in a signed query or inside a proxy URL.
+  // Decode for detection only so the original playback URL remains unchanged.
+  for (let i = 0; i < 4; i++) {
+    if (/\.mkv(?=[?#&%"'\s]|$)/i.test(value)) return true;
+    try {
+      const decoded = decodeURIComponent(value);
+      if (decoded === value) break;
+      value = decoded;
+    } catch { break; }
+  }
+  return false;
 }
 
 /**
@@ -68,16 +82,12 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
   const seasonParam = searchParams.get('season');
   const episodeParam = searchParams.get('episode');
 
-  const {
-    installedProviders,
-    resolveProviderStream,
-    resolveAllProviders,
-  } = useProviders();
+  const { installedProviders, resolveProviderStream, resolveAllProviders } = useProviders();
 
   // Active enabled extensions from the extensions page
   const enabledExtensions = useMemo(
     () => installedProviders.filter((p) => p.isEnabled),
-    [installedProviders]
+    [installedProviders],
   );
 
   const [detail, setDetail] = useState<FullMediaDetail | null>(null);
@@ -86,33 +96,40 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
 
   // Player state
   const [selectedSeason, setSelectedSeason] = useState<number>(
-    seasonParam ? parseInt(seasonParam, 10) : 1
+    seasonParam ? parseInt(seasonParam, 10) : 1,
   );
   const [selectedEpisode, setSelectedEpisode] = useState<number>(
-    episodeParam ? parseInt(episodeParam, 10) : 1
+    episodeParam ? parseInt(episodeParam, 10) : 1,
   );
 
   const [selectedProviderId, setSelectedProviderId] = useState<string>('');
   const [isResolvingStream, setIsResolvingStream] = useState(true);
   // Auto-scan state: true = initial scan across all providers
   const [isAutoScanning, setIsAutoScanning] = useState(true);
-  const [scanStep, setScanStep] = useState<string>('Finding best source...');
+  const [, setScanStep] = useState<string>('Finding best source...');
   const [scanProgress, setScanProgress] = useState(0); // 0-100
   /** IDs of providers that have already finished (success or fail) during auto-scan */
-  const [finishedProviderIds, setFinishedProviderIds] = useState<Set<string>>(new Set());
-  const [winnerProviderId, setWinnerProviderId] = useState<string>('');
+  const [, setFinishedProviderIds] = useState<Set<string>>(new Set());
+  const [, setWinnerProviderId] = useState<string>('');
   const [selectedSource, setSelectedSource] = useState<ProviderVideoSource | null>(null);
   const [statusMessage, setStatusMessage] = useState<string>('');
 
   // Data packets receiving & verification states
-  const [packetStatus, setPacketStatus] = useState<
-    'idle' | 'testing' | 'receiving' | 'verified' | 'retrying'
-  >('idle');
-  const [packetBytes, setPacketBytes] = useState<number>(0);
-  const [packetRate, setPacketRate] = useState<string>('0 KB/s');
+  const [, setPacketStatus] = useState<'idle' | 'testing' | 'receiving' | 'verified' | 'retrying'>(
+    'idle',
+  );
+  const [, setPacketBytes] = useState<number>(0);
+  const [, setPacketRate] = useState<string>('0 KB/s');
 
   // Video playback state
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isPreBuffering, setIsPreBuffering] = useState(true);
+  const [playbackError, setPlaybackError] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'manual'>('idle');
+  const [playbackAttempt, setPlaybackAttempt] = useState(0);
+  const [transcodeRequested, setTranscodeRequested] = useState(false);
+  const isTranscoding = !!selectedSource && selectedSource.container !== 'iframe' &&
+    (transcodeRequested || isMatroskaSource(selectedSource.url));
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(1);
@@ -134,6 +151,7 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
   const attachVideoEl = useCallback((el: HTMLVideoElement | null) => {
     videoRef.current = el;
     setVideoEl(el);
+    if (el) setIsPreBuffering(el.readyState < HTMLMediaElement.HAVE_FUTURE_DATA);
   }, []);
   const hlsRef = useRef<any>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -176,9 +194,7 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
   // the content has the 'Animation' TMDB genre. This prevents pips from
   // showing for providers that won't actually be queried.
   const scanProviders = useMemo(() => {
-    const isAnimeContent = (detail?.genres ?? []).some(
-      (g) => g.toLowerCase() === 'animation'
-    );
+    const isAnimeContent = (detail?.genres ?? []).some((g) => g.toLowerCase() === 'animation');
     return enabledExtensions.filter((p) => {
       if (p.type === 'anime' && !isAnimeContent) return false;
       return true;
@@ -192,7 +208,9 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
     if (scanProviders.length === 0) {
       setIsAutoScanning(false);
       setIsResolvingStream(false);
-      setStatusMessage('No extensions added. Please install or enable extensions to start watching.');
+      setStatusMessage(
+        'No extensions added. Please install or enable extensions to start watching.',
+      );
       return;
     }
 
@@ -227,7 +245,7 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
         setScanProgress(pct);
         setFinishedProviderIds((prev) => new Set([...prev, providerId]));
       },
-      detail.genres ?? []
+      detail.genres ?? [],
     )
       .then(async (winner) => {
         if (!isMounted) return;
@@ -262,7 +280,7 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
             setScanProgress(100);
             setWinnerProviderId(winner.providerId);
             setScanStep(
-              `Data packets confirmed (${(packetInfo.bytesReceived / 1024).toFixed(0)} KB)! Starting stream...`
+              `Data packets confirmed (${(packetInfo.bytesReceived / 1024).toFixed(0)} KB)! Starting stream...`,
             );
 
             setSelectedSource(validSource);
@@ -293,7 +311,7 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
                 bp.id,
                 detail.title,
                 detail.type,
-                selectedEpisode
+                selectedEpisode,
               );
               setFinishedProviderIds((prev) => new Set([...prev, bp.id]));
               if (res.sources && res.sources.length > 0) {
@@ -338,7 +356,7 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
           setScanStep('No working stream found across active providers.');
           setSelectedSource(null);
           setStatusMessage(
-            `All streams for "${detail.title}" failed data packet test. Please install more extensions.`
+            `All streams for "${detail.title}" failed data packet test. Please install more extensions.`,
           );
           setIsAutoScanning(false);
           setIsResolvingStream(false);
@@ -348,7 +366,7 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
           setScanStep('No working source found.');
           setSelectedSource(null);
           setStatusMessage(
-            `No working stream found for "${detail.title}". Install more extensions or check your connection.`
+            `No working stream found for "${detail.title}". Install more extensions or check your connection.`,
           );
           setIsAutoScanning(false);
           setIsResolvingStream(false);
@@ -412,6 +430,41 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedProviderId]);
 
+  useEffect(() => {
+    setPlaybackError(false);
+    setCopyStatus('idle');
+    setIsPreBuffering(true);
+  }, [selectedSource, playbackAttempt, isTranscoding]);
+
+  useEffect(() => {
+    setTranscodeRequested(false);
+  }, [selectedSource]);
+
+  useEffect(() => {
+    if (!selectedSource || selectedSource.container === 'iframe' || !isPreBuffering || playbackError) return;
+    const timeout = window.setTimeout(() => {
+      setPlaybackError(true);
+      setIsPreBuffering(false);
+      const video = videoRef.current;
+      if (video) {
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+      }
+    }, 10000);
+    return () => window.clearTimeout(timeout);
+  }, [selectedSource, isPreBuffering, playbackError, playbackAttempt]);
+
+  const copyPlaybackUrl = async () => {
+    if (!selectedSource) return;
+    try {
+      await navigator.clipboard.writeText(new URL(selectedSource.url, window.location.href).href);
+      setCopyStatus('copied');
+    } catch {
+      setCopyStatus('manual');
+    }
+  };
+
   // 5. Attach video stream via HLS
   // Depends on `videoEl` (the mounted element) as well as the source, so it
   // runs again once the player mounts after the loading screen is dismissed.
@@ -427,7 +480,11 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
     const video = videoEl;
     if (!video) return;
 
-    if (selectedSource.url.includes('.m3u8')) {
+    const playbackUrl = isTranscoding
+      ? `/api/transcode?url=${encodeURIComponent(new URL(selectedSource.url, window.location.href).href)}`
+      : selectedSource.url;
+
+    if (!isTranscoding && selectedSource.url.includes('.m3u8')) {
       if (window.Hls && window.Hls.isSupported()) {
         if (hlsRef.current) hlsRef.current.destroy();
         const hls = new window.Hls({ enableWorker: true, lowLatencyMode: true });
@@ -437,6 +494,12 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
           video.play().catch(() => {});
           setIsPlaying(true);
         });
+        hls.on(window.Hls.Events.ERROR, (_event: unknown, data: { fatal?: boolean }) => {
+          if (data.fatal) {
+            setPlaybackError(true);
+            setIsPreBuffering(false);
+          }
+        });
         hlsRef.current = hls;
       } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
         video.src = selectedSource.url;
@@ -444,7 +507,7 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
         setIsPlaying(true);
       }
     } else {
-      video.src = selectedSource.url;
+      video.src = playbackUrl;
       video.play().catch(() => {});
       setIsPlaying(true);
     }
@@ -455,7 +518,7 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
         hlsRef.current = null;
       }
     };
-  }, [selectedSource, videoEl]);
+  }, [selectedSource, videoEl, playbackAttempt, isTranscoding]);
 
   // Subtitle track selection synchronization
   useEffect(() => {
@@ -610,271 +673,24 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
     return detail?.episodes || [];
   }, [detail]);
 
-  // Title failed to load (e.g. unknown media id or upstream error) — show a
-  // recoverable message instead of an endless loading state.
   if (!isLoadingDetail && !detail) {
-    return (
-      <div className="gta-loading-screen">
-        <div className="gta-ls-art-layer gta-initial-bg" />
-        <div className="gta-ls-vignette" />
-        <div className="gta-ls-scanlines" />
-        <div className="gta-ls-top-bar">
-          <button
-            className="gta-ls-back-btn"
-            onClick={() => router.back()}
-            type="button"
-            aria-label="Return to menu"
-          >
-            <span className="gta-key-pill">ESC</span>
-            <span className="gta-back-text">RETURN</span>
-          </button>
-        </div>
-        <div className="gta-ls-bottom-right">
-          <div className="gta-loading-meta">
-            <span className="gta-loading-label">TITLE UNAVAILABLE</span>
-            <span className="gta-loading-sub">
-              {detailError ? 'COULD NOT LOAD THIS TITLE' : 'NOTHING TO PLAY'}
-            </span>
-          </div>
-        </div>
-      </div>
-    );
+    return <WatchLoadingScreen unavailable onBack={() => router.back()} />;
   }
 
   if (isLoadingDetail || !detail) {
-    return (
-      <div className="gta-loading-screen">
-        <div className="gta-ls-art-layer gta-initial-bg" />
-        <div className="gta-ls-vignette" />
-        <div className="gta-ls-scanlines" />
-
-        <div className="gta-ls-top-bar">
-          <button
-            className="gta-ls-back-btn"
-            onClick={() => router.back()}
-            type="button"
-            aria-label="Return to menu"
-          >
-            <span className="gta-key-pill">ESC</span>
-            <span className="gta-back-text">RETURN</span>
-          </button>
-          <div className="gta-ls-top-right">
-            <div className="gta-wanted-stars">
-              <span className="gta-star active">★</span>
-              <span className="gta-star active">★</span>
-              <span className="gta-star active">★</span>
-              <span className="gta-star active">★</span>
-              <span className="gta-star active">★</span>
-            </div>
-            <div className="gta-emblem-badge">
-              <span className="gta-emblem-tea">TEA</span>
-              <span className="gta-emblem-v">V</span>
-              <span className="gta-emblem-sub">ONLINE</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="gta-ls-bottom-right">
-          <div className="gta-spinner-wrap">
-            <svg className="gta-spinner-svg" viewBox="0 0 44 44">
-              <circle
-                className="gta-spinner-track"
-                cx="22"
-                cy="22"
-                r="16"
-                fill="none"
-                stroke="rgba(255, 255, 255, 0.18)"
-                strokeWidth="3.5"
-              />
-              <circle
-                className="gta-spinner-blade"
-                cx="22"
-                cy="22"
-                r="16"
-                fill="none"
-                stroke="#ffffff"
-                strokeWidth="3.5"
-                strokeDasharray="24 76"
-                strokeLinecap="round"
-              />
-            </svg>
-          </div>
-          <div className="gta-loading-meta">
-            <span className="gta-loading-label">INITIALIZING...</span>
-            <span className="gta-loading-sub">CONNECTING TO TEA+ NETWORK</span>
-          </div>
-        </div>
-      </div>
-    );
+    return <WatchLoadingScreen onBack={() => router.back()} />;
   }
 
-  // Material 3 Expressive loading screen while auto-scanning sources
   if (isAutoScanning) {
-    const isDone = scanProgress === 100;
-    const bgUrl = detail.backdropUrl || detail.posterUrl || '/api/media/media_1791277209569.png';
-
     return (
-      <div className="m3e-loading-screen">
-        {/* Cinematic Backdrop */}
-        <div
-          className="m3e-ls-backdrop"
-          style={{ backgroundImage: `url("${bgUrl}")` }}
-        />
-        <div className="m3e-ls-overlay" />
-        <div className="m3e-ls-scanline" />
-
-        {/* Decorative Expressive Shapes for "Krisp" Look */}
-        <div className="m3e-ls-shapes" aria-hidden="true">
-          <ExpressiveShapeIcon
-            variant="cookie7"
-            size={400}
-            fill="rgba(0, 168, 225, 0.03)"
-            className="m3e-ls-shape shape-1"
-            spinSlow
-          />
-          <ExpressiveShapeIcon
-            variant="starburst12"
-            size={300}
-            fill="rgba(255, 255, 255, 0.02)"
-            className="m3e-ls-shape shape-2"
-          />
-          <ExpressiveShapeIcon
-            variant="flower"
-            size={200}
-            fill="rgba(0, 168, 225, 0.04)"
-            className="m3e-ls-shape shape-3"
-            spinSlow
-          />
-        </div>
-
-        <div className="m3e-ls-container">
-          <div className="m3e-ls-content">
-            {/* Left Column: Mission Details & Telemetry */}
-            <div className="m3e-ls-left">
-              <div className="m3e-ls-header">
-                <div className="m3e-ls-brand-wrap">
-                  <div className="m3e-brand-pill">
-                    <ToggleGoldBadgeIcon size={12} />
-                    <span>Tea+ Premium Streaming</span>
-                  </div>
-                  <h1 className="m3e-ls-title">{detail.title}</h1>
-                </div>
-                <button
-                  className="m3e-ls-close"
-                  onClick={() => router.back()}
-                  type="button"
-                  aria-label="Abort Stream Resolution"
-                >
-                  <CloseIcon size={20} />
-                </button>
-              </div>
-
-              <div className="m3e-ls-info-body">
-                <div className="m3e-ls-meta-row">
-                  {detail.type === 'tv' && (
-                    <span className="m3e-meta-chip highlight">
-                      S{selectedSeason} E{selectedEpisode}
-                    </span>
-                  )}
-                  {detail.year && <span className="m3e-meta-chip">{detail.year}</span>}
-                  {detail.rating && <span className="m3e-meta-chip">{detail.rating}</span>}
-                  <span className="m3e-meta-chip">4K UHD</span>
-                  <span className="m3e-meta-chip">DOLBY AUDIO</span>
-                  {detail.voteAverage && (
-                    <span className="m3e-meta-chip highlight">{detail.voteAverage.toFixed(1)} ★</span>
-                  )}
-                </div>
-
-                <p className="m3e-ls-description">
-                  {detail.synopsis ||
-                    'Initializing high-bitrate satellite feed for direct cinema playback...'}
-                </p>
-              </div>
-
-              <div className="m3e-ls-telemetry">
-                <div className="m3e-telemetry-glow" />
-                <div className="m3e-status-row">
-                  <div className="m3e-status-text">
-                    <div className="m3e-pulse-ring">
-                      <div className="m3e-pulse-dot" />
-                    </div>
-                    {isDone ? (
-                      <span className="m3e-status-ready">VERIFIED • SOURCE READY</span>
-                    ) : (
-                      <span>FETCHING • {scanStep.toUpperCase()}</span>
-                    )}
-                  </div>
-                  <div className="m3e-status-percent">{scanProgress}%</div>
-                </div>
-
-                <div className="m3e-ls-progress">
-                  <WavyProgressIndicator
-                    progress={scanProgress}
-                    active={!isDone}
-                  />
-                </div>
-
-                <div className="m3e-providers-grid">
-                  {scanProviders.map((ext) => {
-                    const done = finishedProviderIds.has(ext.id);
-                    const winner = winnerProviderId === ext.id;
-                    return (
-                      <div
-                        key={ext.id}
-                        className={`m3e-provider-chip ${
-                          winner ? 'winner' : done ? 'done' : 'scanning'
-                        }`}
-                      >
-                        <div className="m3e-provider-dot" />
-                        <span>{ext.name.toUpperCase()}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Integrated Packet Telemetry */}
-                <div className="m3e-ls-packets">
-                  <div className="m3e-packet-row">
-                    <span className="m3e-packet-label">
-                      {packetStatus === 'receiving' && `BUFFERING DATA: ${(packetBytes / 1024).toFixed(0)} KB`}
-                      {packetStatus === 'verified' && 'SATELLITE SYNC COMPLETE'}
-                      {packetStatus === 'retrying' && 'SIGNAL LOST • RECONNECTING'}
-                      {packetStatus === 'idle' && 'WAITING FOR PACKETS'}
-                    </span>
-                    <span className="m3e-packet-rate">{packetRate}</span>
-                  </div>
-                  <div className="m3e-packet-visual">
-                    {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => {
-                      const isFilled = packetBytes >= (i + 1) * 24 * 1024;
-                      return (
-                        <div
-                          key={i}
-                          className={`m3e-packet-bit ${
-                            packetStatus === 'verified' ? 'verified' : isFilled ? 'active' : ''
-                          }`}
-                        />
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Right Column: Poster Art Display */}
-            <div className="m3e-ls-right">
-              <div className="m3e-ls-poster-wrap">
-                {detail.posterUrl && (
-                  <img src={detail.posterUrl} alt={detail.title} className="m3e-poster-img" />
-                )}
-                <div className="m3e-poster-glare" />
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+      <WatchLoadingScreen
+        title={detail.title}
+        stage="sources"
+        progress={scanProgress}
+        onBack={() => router.back()}
+      />
     );
   }
-
 
   return (
     <div
@@ -886,10 +702,7 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
       {/* 1. Video Canvas */}
       <div className="watch-video-surface" onClick={togglePlay}>
         {isResolvingStream ? (
-          <div className="watch-loading-overlay">
-            <div className="watch-spinner" />
-            <p className="watch-status-text">{statusMessage}</p>
-          </div>
+          <WatchLoadingScreen title={detail.title} stage="sources" onBack={() => router.back()} />
         ) : selectedSource ? (
           selectedSource.container === 'iframe' ? (
             <iframe
@@ -900,31 +713,66 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
               allowFullScreen
             />
           ) : (
-            <video
-              ref={attachVideoEl}
-              playsInline
-              className="watch-native-video"
-              onTimeUpdate={handleTimeUpdate}
-              onEnded={() => {
-                setIsPlaying(false);
-                if (detail.type === 'tv' && selectedEpisode < episodesList.length) {
-                  setSelectedEpisode(selectedEpisode + 1);
-                }
-              }}
-              onPlay={() => setIsPlaying(true)}
-              onPause={() => setIsPlaying(false)}
-            >
-              {selectedSource.subtitles?.map((sub, idx) => (
-                <track
-                  key={idx}
-                  kind="subtitles"
-                  src={sub.url}
-                  srcLang={sub.lang}
-                  label={sub.label}
-                  default={selectedSubLang === sub.lang}
+            <>
+              <video
+                ref={attachVideoEl}
+                playsInline
+                preload="auto"
+                className="watch-native-video"
+                onCanPlay={() => setIsPreBuffering(false)}
+                onWaiting={() => setIsPreBuffering(true)}
+                onError={() => {
+                  setPlaybackError(true);
+                  setIsPreBuffering(false);
+                }}
+                onTimeUpdate={handleTimeUpdate}
+                onEnded={() => {
+                  setIsPlaying(false);
+                  if (detail.type === 'tv' && selectedEpisode < episodesList.length) {
+                    setSelectedEpisode(selectedEpisode + 1);
+                  }
+                }}
+                onPlay={() => setIsPlaying(true)}
+                onPause={() => setIsPlaying(false)}
+              >
+                {selectedSource.subtitles?.map((sub, idx) => (
+                  <track
+                    key={idx}
+                    kind="subtitles"
+                    src={sub.url}
+                    srcLang={sub.lang}
+                    label={sub.label}
+                    default={selectedSubLang === sub.lang}
+                  />
+                ))}
+              </video>
+              {playbackError ? (
+                <div className="watch-playback-error" role="alert" onClick={(e) => e.stopPropagation()}>
+                  <div>
+                    <h2>Playback unavailable</h2>
+                    <p>{isTranscoding
+                      ? 'Conversion could not start. Make sure FFmpeg is installed on the server and the source is still available.'
+                      : 'This source could not be played in your browser. Try converting it to a browser-compatible format.'}</p>
+                    <div className="watch-playback-error-actions">
+                      <button type="button" onClick={() => setPlaybackAttempt((attempt) => attempt + 1)}>Retry</button>
+                      {!isTranscoding && <button type="button" onClick={() => setTranscodeRequested(true)}>Transcode for browser</button>}
+                      <button type="button" onClick={copyPlaybackUrl}>
+                        {copyStatus === 'copied' ? 'Link copied' : 'Copy link for VLC'}
+                      </button>
+                    </div>
+                    {copyStatus === 'manual' && (
+                      <input aria-label="Playback link" readOnly value={new URL(selectedSource.url, window.location.href).href} onFocus={(e) => e.currentTarget.select()} />
+                    )}
+                  </div>
+                </div>
+              ) : isPreBuffering && (
+                <WatchLoadingScreen
+                  title={detail.title}
+                  stage="buffering"
+                  onBack={() => router.back()}
                 />
-              ))}
-            </video>
+              )}
+            </>
           )
         ) : (
           // ── No-source warning banner (slides up from bottom) ────────────────
@@ -934,8 +782,10 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
               <svg className="wwb-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path
                   d="M12 2L2 20h20L12 2Z"
-                  stroke="currentColor" strokeWidth="1.8"
-                  strokeLinejoin="round" fill="rgba(255,180,0,0.12)"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinejoin="round"
+                  fill="rgba(255,180,0,0.12)"
                 />
                 <path d="M12 9v5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
                 <circle cx="12" cy="17" r="1" fill="currentColor" />
@@ -949,17 +799,19 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
 
               <div className="wwb-actions">
                 {/* Try compatible providers */}
-                {scanProviders.filter((e) => e.id !== selectedProviderId).map((alt) => (
-                  <button
-                    key={alt.id}
-                    className="wwb-pill"
-                    onClick={() => setSelectedProviderId(alt.id)}
-                    type="button"
-                  >
-                    <PuzzleIcon size={13} />
-                    <span>{alt.name}</span>
-                  </button>
-                ))}
+                {scanProviders
+                  .filter((e) => e.id !== selectedProviderId)
+                  .map((alt) => (
+                    <button
+                      key={alt.id}
+                      className="wwb-pill"
+                      onClick={() => setSelectedProviderId(alt.id)}
+                      type="button"
+                    >
+                      <PuzzleIcon size={13} />
+                      <span>{alt.name}</span>
+                    </button>
+                  ))}
 
                 <Link href="/providers" className="wwb-pill wwb-pill--outline">
                   <PuzzleIcon size={13} />
@@ -1058,7 +910,9 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
                       <span className="watch-ext-name">{ext.name}</span>
                       <span className="watch-ext-badge">{ext.type.toUpperCase()}</span>
                     </div>
-                    {selectedProviderId === ext.id && <CheckIcon size={14} className="accent-check" />}
+                    {selectedProviderId === ext.id && (
+                      <CheckIcon size={14} className="accent-check" />
+                    )}
                   </button>
                 ))}
                 <div className="watch-menu-divider" />
@@ -1101,7 +955,9 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
                       type="button"
                     >
                       <span className="sub-label-text">Off</span>
-                      {selectedSubLang === 'off' && <CheckIcon size={14} className="accent-check" />}
+                      {selectedSubLang === 'off' && (
+                        <CheckIcon size={14} className="accent-check" />
+                      )}
                     </button>
                     {selectedSource.subtitles.map((sub, idx) => (
                       <button
@@ -1114,8 +970,12 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
                         type="button"
                         title={sub.label || sub.lang.toUpperCase()}
                       >
-                        <span className="sub-label-text">{sub.label || sub.lang.toUpperCase()}</span>
-                        {selectedSubLang === sub.lang && <CheckIcon size={14} className="accent-check" />}
+                        <span className="sub-label-text">
+                          {sub.label || sub.lang.toUpperCase()}
+                        </span>
+                        {selectedSubLang === sub.lang && (
+                          <CheckIcon size={14} className="accent-check" />
+                        )}
                       </button>
                     ))}
                   </div>
@@ -1196,7 +1056,11 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
                 title={isMuted ? 'Unmute' : 'Mute'}
                 type="button"
               >
-                {isMuted || volume === 0 ? <VolumeMuteIcon size={20} /> : <VolumeHighIcon size={20} />}
+                {isMuted || volume === 0 ? (
+                  <VolumeMuteIcon size={20} />
+                ) : (
+                  <VolumeHighIcon size={20} />
+                )}
               </button>
               <input
                 type="range"

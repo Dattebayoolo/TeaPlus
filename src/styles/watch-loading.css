@@ -1,0 +1,209 @@
+.watch-preparing {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 1.5rem;
+  background: radial-gradient(ellipse at center, #151515, #000 65%);
+  color: #fff;
+}
+
+.watch-preparing-back {
+  position: absolute;
+  top: max(1.25rem, env(safe-area-inset-top));
+  left: max(1.25rem, env(safe-area-inset-left));
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid #333;
+  border-radius: 999px;
+  background: #111;
+  color: #ddd;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.watch-preparing-back:hover {
+  background: #222;
+  color: #fff;
+}
+
+.watch-preparing-content {
+  width: min(360px, 100%);
+  text-align: center;
+}
+
+.watch-preparing-brand {
+  margin-bottom: 1.5rem;
+  font-size: clamp(3.5rem, 8vw, 5.5rem);
+  font-weight: 900;
+  letter-spacing: -0.075em;
+  line-height: 1;
+}
+
+.watch-preparing-brand span {
+  color: #42c9f5;
+}
+
+.watch-preparing-content h1 {
+  font-size: clamp(1.25rem, 3vw, 1.6rem);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.watch-preparing-content p {
+  margin-top: 0.5rem;
+  color: #aaa;
+  font-size: 0.95rem;
+}
+
+.watch-preparing-track {
+  height: 4px;
+  margin: 1.6rem auto 0;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #292929;
+}
+
+.watch-preparing-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #42c9f5;
+}
+
+.watch-preparing-track.is-warning span {
+  background: #ef4444;
+}
+
+.watch-preparing-warning {
+  margin-top: 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid #863535;
+  border-radius: 12px;
+  background: #291111;
+  color: #ffb4b4;
+  text-align: left;
+}
+
+.watch-preparing-warning strong {
+  color: #ff7777;
+  font-size: 0.95rem;
+}
+
+.watch-preparing-warning p {
+  margin-top: 0.25rem;
+  color: #e9b5b5;
+  font-size: 0.8rem;
+}
+
+.watch-preparing-warning button {
+  margin-top: 0.65rem;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid #914646;
+  border-radius: 999px;
+  background: #3b1818;
+  color: #ffd0d0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.watch-preparing-warning button:hover {
+  background: #552222;
+}
+
+.watch-preparing-track.is-indeterminate span {
+  width: 35%;
+  animation: watch-preparing-slide 1.4s ease-in-out infinite;
+}
+
+.watch-preparing-stages {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 1.5rem;
+  list-style: none;
+  text-align: left;
+}
+
+.watch-preparing-stages li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: #818181;
+  font-size: 0.85rem;
+}
+
+.watch-preparing-stages li small {
+  margin-left: auto;
+  font-size: 0.7rem;
+}
+
+.watch-preparing-stage-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: #444;
+}
+
+.watch-preparing-stages .is-current {
+  color: #fff;
+}
+
+.watch-preparing-stages .is-current .watch-preparing-stage-dot {
+  background: #42c9f5;
+  box-shadow: 0 0 8px rgba(66, 201, 245, 0.65);
+}
+
+.watch-preparing-stages .is-done {
+  color: #bbb;
+}
+
+.watch-preparing-stages .is-done .watch-preparing-stage-dot {
+  background: #aaa;
+}
+
+@keyframes watch-preparing-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(290%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .watch-preparing-track.is-indeterminate span {
+    animation: none;
+  }
+}
+.watch-playback-error {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  background: #080808;
+  color: #fff;
+  text-align: center;
+}
+
+.watch-playback-error > div { max-width: 32rem; }
+.watch-playback-error h2 { color: #ff7676; margin: 0 0 0.75rem; }
+.watch-playback-error p { color: #c5c5c5; line-height: 1.5; }
+.watch-playback-error-actions { display: flex; justify-content: center; gap: 0.75rem; flex-wrap: wrap; }
+.watch-playback-error-actions button {
+  padding: 0.65rem 1rem;
+  border: 1px solid #555;
+  border-radius: 999px;
+  background: #202020;
+  color: #fff;
+  cursor: pointer;
+}
+.watch-playback-error input { width: 100%; margin-top: 1rem; }

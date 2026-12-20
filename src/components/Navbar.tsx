@@ -6,8 +6,7 @@ import { usePathname } from 'next/navigation';
 import {
   ToggleBoxLogo,
   SearchIcon,
-  GridAppsIcon,
-  UserIcon,
+  ListIcon,
   CheckIcon,
   SettingsIcon,
   BookmarkIcon,
@@ -109,6 +108,18 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const profileRef = useRef<HTMLDivElement>(null);
   const genresRef = useRef<HTMLDivElement>(null);
+  const genresTriggerRef = useRef<HTMLButtonElement>(null);
+  const genresListRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (showGenresMenu) {
+      const list = genresListRef.current;
+      (
+        list?.querySelector<HTMLAnchorElement>('a[aria-current="page"]') ??
+        list?.querySelector<HTMLAnchorElement>('a')
+      )?.focus({ preventScroll: true });
+    }
+  }, [showGenresMenu]);
 
   useEffect(() => {
     const handleScroll = () => setIsScrolled(window.scrollY > 60);
@@ -155,10 +166,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const updateMembership = (nextSubscribed: boolean) => {
     setIsSubscribed(nextSubscribed);
     try {
-      window.localStorage.setItem(
-        MEMBERSHIP_STORAGE_KEY,
-        nextSubscribed ? 'vip' : 'standard'
-      );
+      window.localStorage.setItem(MEMBERSHIP_STORAGE_KEY, nextSubscribed ? 'vip' : 'standard');
     } catch {
       // Ignore storage quota / private-mode errors
     }
@@ -169,6 +177,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (genresListRef.current?.contains(document.activeElement)) {
+          genresTriggerRef.current?.focus();
+        }
         setShowProfileMenu(false);
         setShowGenresMenu(false);
         return;
@@ -248,6 +259,10 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
           >
             <SearchIcon size={20} />
+            <span className="search-nav-label">Search</span>
+            <kbd className="search-nav-shortcut" aria-hidden="true">
+              /
+            </kbd>
           </button>
 
           {/* Language selector */}
@@ -256,10 +271,11 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Genres menu */}
           <div className="dropdown-wrapper" ref={genresRef}>
             <button
+              ref={genresTriggerRef}
               className={`icon-action-btn genre-apps-trigger${showGenresMenu ? ' is-active' : ''}`}
               title="Browse Genres"
               aria-label="Browse Genres"
-              aria-haspopup="menu"
+              aria-controls={showGenresMenu ? 'genre-list' : undefined}
               aria-expanded={showGenresMenu}
               type="button"
               onClick={() => {
@@ -267,38 +283,43 @@ export const Navbar: React.FC<NavbarProps> = ({
                 setShowProfileMenu(false);
               }}
             >
-              <GridAppsIcon size={18} />
+              <ListIcon size={18} />
             </button>
             {showGenresMenu && (
-              <div className="dropdown-menu genre-menu animate-fadeIn">
-                <div className="dropdown-menu-header">
-                  <div className="dropdown-header-title-group">
-                    <GridAppsIcon size={14} />
-                    <span>Browse by Genre</span>
-                  </div>
-                </div>
-
-                <div className="genre-menu-lead">
-                  <strong className="genre-menu-title">Pick a lane</strong>
-                  <p className="genre-menu-copy">
-                    Jump straight into the closest movies or TV shelf without the extra hub page.
-                  </p>
-                </div>
-
-                <div className="genre-menu-grid">
-                  {genreDropdownItems.map((item) => (
-                    <Link
-                      key={item.id}
-                      href={item.href}
-                      className="genre-menu-tile"
-                      onClick={() => setShowGenresMenu(false)}
-                    >
-                      <span className="genre-menu-tile-title">{item.label}</span>
-                      <span className="genre-menu-tile-description">{item.description}</span>
-                    </Link>
-                  ))}
-                </div>
-              </div>
+              <nav
+                id="genre-list"
+                ref={genresListRef}
+                className="genre-list-panel"
+                aria-label="Browse by genre"
+                onKeyDown={(event) => {
+                  const links = Array.from(
+                    event.currentTarget.querySelectorAll<HTMLAnchorElement>('a'),
+                  );
+                  const index = links.indexOf(document.activeElement as HTMLAnchorElement);
+                  let next: number | undefined;
+                  if (event.key === 'ArrowDown') next = (index + 1) % links.length;
+                  if (event.key === 'ArrowUp') next = (index - 1 + links.length) % links.length;
+                  if (event.key === 'Home') next = 0;
+                  if (event.key === 'End') next = links.length - 1;
+                  if (next !== undefined) {
+                    event.preventDefault();
+                    links[next]?.focus();
+                  }
+                }}
+              >
+                <p className="genre-list-label">Browse by genre</p>
+                {genreDropdownItems.map((item) => (
+                  <Link
+                    key={item.id}
+                    href={item.href}
+                    className="genre-list-option"
+                    aria-current={pathname === item.href ? 'page' : undefined}
+                    onClick={() => setShowGenresMenu(false)}
+                  >
+                    {item.label}
+                  </Link>
+                ))}
+              </nav>
             )}
           </div>
 
@@ -326,9 +347,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                 {/* Profile Header Card */}
                 <div className="profile-header-card">
                   <div className="profile-avatar-large">
-                    <UserIcon size={20} />
+                    <span aria-hidden="true">KM</span>
                   </div>
                   <div className="profile-details">
+                    <span className="profile-eyebrow">Account</span>
                     <strong className="profile-name">Kazam Mahmood</strong>
                     <div className="profile-status-pill">
                       <span className="status-indicator-green" />
@@ -364,6 +386,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                 {/* Navigation Items — plain text rows, inline icons (Prime style) */}
                 <div className="dropdown-items-group">
+                  <span className="profile-group-label">Quick links</span>
                   <Link
                     href="/mystuff"
                     className="dropdown-item profile-nav-item"

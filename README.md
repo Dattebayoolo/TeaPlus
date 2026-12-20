@@ -29,6 +29,16 @@
 
 ---
 
+## Browser transcoding
+
+Tea+ automatically converts MKV sources to fragmented MP4 using H.264 video and stereo AAC audio. Other direct sources can be converted with **Transcode for browser** after a playback error.
+
+Install FFmpeg with `libx264` and AAC support on the machine running Next.js. Ensure `ffmpeg` is on its PATH, or set `FFMPEG_PATH` to the executable's absolute path before starting Tea+. Restart the server after changing the setting.
+
+Conversion runs on the server and uses CPU. The live MP4 stream has limited seeking support. HDR is converted to 8-bit output without HDR tone mapping.
+
+---
+
 ## 🌟 November 2026 Monthly Update (v1.1.0)
 
 Tea+ has received its comprehensive monthly release with major streaming reliability, discovery, and catalogue enhancements:

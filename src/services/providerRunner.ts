@@ -894,7 +894,7 @@ export async function executeProviderMethod(
   }
 
   return withTimeout(
-    Promise.resolve(targetFn.apply(null, args)),
+    Promise.resolve(targetFn.apply(provider, args)),
     METHOD_TIMEOUT_MS,
     `${providerId}.${method}`
   );

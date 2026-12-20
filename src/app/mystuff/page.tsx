@@ -9,7 +9,7 @@ import { Navbar } from '@/components/Navbar';
 import { MediaCard } from '@/components/MediaCard';
 import { Footer } from '@/components/Footer';
 import { Toast } from '@/components/Toast';
-import { PageHero } from '@/components/PageHero';
+import '@/styles/watchlist-page.css';
 import {
   GridIcon,
   ListIcon,
@@ -18,7 +18,7 @@ import {
   HistoryIcon,
   ChevronDownIcon,
   CloseIcon,
-  SparklesIcon,
+  BookmarkIcon,
 } from '@/components/Icons';
 import { useWatchlist } from '@/context/WatchlistContext';
 
@@ -28,14 +28,8 @@ export type MyStuffTab = 'all' | 'movies' | 'tv' | 'continue';
 
 export default function MyStuffPage() {
   const router = useRouter();
-  const {
-    watchlist,
-    savedItems,
-    toggleWatchlist,
-    toastMessage,
-    watchProgress,
-    clearWatchlist,
-  } = useWatchlist();
+  const { watchlist, savedItems, toggleWatchlist, toastMessage, watchProgress, clearWatchlist } =
+    useWatchlist();
 
   const [activeTab, setActiveTab] = useState<MyStuffTab>('all');
   const [viewMode, setViewMode] = useState<MyStuffViewMode>('grid');
@@ -90,80 +84,50 @@ export default function MyStuffPage() {
 
   const savedMoviesCount = useMemo(
     () => savedItems.filter((item) => item.type === 'movie').length,
-    [savedItems]
+    [savedItems],
   );
   const savedTvCount = useMemo(
     () => savedItems.filter((item) => item.type === 'tv').length,
-    [savedItems]
+    [savedItems],
   );
 
-  const heroItem = sortedItems[0] || savedItems[0] || recommended[0] || null;
-
   return (
-    <div className="toggle-box-app">
+    <div className="toggle-box-app watchlist-page">
       <Navbar watchlistCount={watchlist.length} />
 
-      <PageHero
-        backgroundImage={heroItem?.backdropUrl}
-        eyebrow="Personal Vault"
-        badge={savedItems.length > 0 ? 'Your Queue' : 'Ready to Build'}
-        title={
-          savedItems.length > 0
-            ? 'Everything you saved, in one cinematic library'
-            : 'Build a watchlist worth coming back to'
-        }
-        meta={[
-          `${savedItems.length} saved titles`,
-          `${savedMoviesCount} movies`,
-          `${savedTvCount} series`,
-          `${continueWatchingItems.length} in progress`,
-        ]}
-        description={
-          savedItems.length > 0
-            ? 'Access your saved movies, series, and watch progress with custom views, instant sorting, and seamless resume playback.'
-            : 'Explore titles from Home, Movies, or TV and click + Watchlist to build your curated streaming collection.'
-        }
-        actions={
-          <>
-            <button
-              className="modal-btn-play"
-              type="button"
-              onClick={() => router.push('/movies')}
-            >
-              <span>Explore Movies</span>
-            </button>
-            <button
-              className="modal-btn-icon"
-              type="button"
-              onClick={() => router.push('/tv')}
-            >
-              <span>Explore TV Shows</span>
-            </button>
-          </>
-        }
-        panelTitle="Library Status"
-        panelRows={[
-          {
-            label: 'View Mode',
-            value:
-              viewMode === 'grid'
-                ? 'Cinematic Grid'
-                : viewMode === 'showcase'
-                ? 'Showcase List'
-                : 'Compact Library',
-          },
-          { label: 'Saved Visible', value: `${sortedItems.length} titles` },
-          { label: 'In Progress', value: `${continueWatchingItems.length} active` },
-        ]}
-      />
-
       <main className="mystuff-page-container">
+        <header className="watchlist-hero">
+          <div>
+            <p className="watchlist-eyebrow">
+              <BookmarkIcon size={15} /> Personal library
+            </p>
+            <h1>Watchlist</h1>
+            <p className="watchlist-hero-copy">
+              Your saved titles and viewing progress, together in one place.
+            </p>
+            <div className="watchlist-hero-actions">
+              <Link href="/browse" className="watchlist-primary-link">
+                Explore catalog
+              </Link>
+            </div>
+          </div>
+          <div className="watchlist-summary" aria-label="Library overview">
+            <div>
+              <strong>{savedItems.length}</strong>
+              <span>Saved titles</span>
+            </div>
+            <div>
+              <strong>{continueWatchingItems.length}</strong>
+              <span>In progress</span>
+            </div>
+          </div>
+        </header>
         {/* Header Controls Bar */}
         <div className="mystuff-header">
           <div className="mystuff-title-group">
             <div>
-              <h1 className="mystuff-title">My Stuff</h1>
-              <p className="mystuff-subtitle">Your personalized entertainment queue</p>
+              <h2 className="mystuff-title">Your collection</h2>
+              <p className="mystuff-subtitle">Filter and sort your saved titles.</p>
             </div>
             <span className="mystuff-count">
               {sortedItems.length} {sortedItems.length === 1 ? 'title' : 'titles'}
@@ -376,9 +340,7 @@ export default function MyStuffPage() {
                           </div>
                         )}
                         {progress > 0 && (
-                          <span className="showcase-progress-text">
-                            {progress}% completed
-                          </span>
+                          <span className="showcase-progress-text">{progress}% completed</span>
                         )}
                       </div>
                     </div>
@@ -391,25 +353,45 @@ export default function MyStuffPage() {
           /* Empty State */
           <div className="mystuff-empty-state">
             <div className="empty-state-card">
-              <span className="empty-state-icon">🍿</span>
-              <h2>Your Watchlist is empty</h2>
+              <span className="empty-state-icon">
+                <BookmarkIcon size={28} />
+              </span>
+              <h2>{savedItems.length ? 'No titles in this view' : 'Your watchlist is empty'}</h2>
               <p>
-                Explore blockbuster movies and award-winning series, then click the{' '}
-                <strong className="mystuff-empty-accent">+ Watchlist</strong> button on any title to save
-                it here for easy viewing later.
+                {savedItems.length ? (
+                  'Try another filter to see your saved titles.'
+                ) : (
+                  <>
+                    Save a title using the{' '}
+                    <strong className="mystuff-empty-accent">+ Watchlist</strong> button to find it
+                    here later.
+                  </>
+                )}
               </p>
               <div className="empty-state-actions">
-                <Link href="/movies" className="primary-pill-link">
-                  Browse Movies
-                </Link>
-                <Link href="/tv" className="secondary-pill-link">
-                  Browse TV Shows
-                </Link>
+                {savedItems.length ? (
+                  <button
+                    type="button"
+                    className="primary-pill-link"
+                    onClick={() => setActiveTab('all')}
+                  >
+                    Show all titles
+                  </button>
+                ) : (
+                  <>
+                    <Link href="/movies" className="primary-pill-link">
+                      Browse movies
+                    </Link>
+                    <Link href="/tv" className="secondary-pill-link">
+                      Browse TV shows
+                    </Link>
+                  </>
+                )}
               </div>
             </div>
 
             {/* Recommended additions */}
-            {recommended.length > 0 && (
+            {savedItems.length === 0 && recommended.length > 0 && (
               <div className="empty-recommendations">
                 <h3>Recommended for your list</h3>
                 <div className="mystuff-grid">

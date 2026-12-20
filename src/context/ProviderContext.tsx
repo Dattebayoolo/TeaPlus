@@ -80,8 +80,8 @@ function clearStreamCache() {
   }
 }
 
-function streamCacheKey(providerId: string, title: string, episode: number) {
-  return `${providerId}::${title.toLowerCase().trim()}::${episode}`;
+function streamCacheKey(providerId: string, title: string, type: 'movie' | 'tv', episode: number) {
+  return `${providerId}::${type}::${title.toLowerCase().trim()}::${episode}`;
 }
 
 /** Pure persistence helper — never touches React state, safe to call from updaters. */
@@ -222,7 +222,8 @@ export const ProviderProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           next = parsed
             .map((provider): InstalledProvider | null => {
               const fresh = sources.find((source) => source.id === provider.id);
-              if (!fresh) return null; // Provider no longer exists in any manifest
+              // Keep the installed copy when a manifest is temporarily unavailable.
+              if (!fresh) return provider;
               return {
                 ...fresh,
                 installedAt: provider.installedAt,
@@ -494,9 +495,10 @@ export const ProviderProvider: React.FC<{ children: React.ReactNode }> = ({ chil
    * Returns 0–1 (1 = perfect match).
    */
   const titleScore = (query: string, candidate: string): number => {
-    const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9\s]/g, '').trim();
+    const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').trim();
     const q = norm(query);
     const c = norm(candidate);
+    if (!q || !c) return 0;
     if (q === c) return 1;
     // Word-overlap ratio
     const qWords = new Set(q.split(/\s+/));
@@ -513,7 +515,7 @@ export const ProviderProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       episodeNumber: number = 1
     ): Promise<{ sources: ProviderVideoSource[]; episodes: ProviderEpisode[]; bestMatchTitle?: string }> => {
       // Check client-side cache first
-      const cacheKey = streamCacheKey(providerId, title, episodeNumber);
+      const cacheKey = streamCacheKey(providerId, title, type, episodeNumber);
       const cached = getCachedStream(cacheKey);
       if (cached) {
         return cached.result;
@@ -553,7 +555,8 @@ export const ProviderProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
 
         if (eps && eps.length > 0) {
-          const targetEp = eps.find((e) => e.number === episodeNumber) || eps[0];
+          const targetEp = eps.find((e) => e.number === episodeNumber);
+          if (!targetEp) return { sources: [], episodes: eps, bestMatchTitle: match.title };
           sources = await getVideoSources(providerId, targetEp.url);
         } else {
           sources = await getVideoSources(providerId, match.url);

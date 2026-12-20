@@ -4,16 +4,11 @@ import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
-import { PageHero } from '@/components/PageHero';
+import '@/styles/extensions-page.css';
 import { useProviders } from '@/context/ProviderContext';
 import { useWatchlist } from '@/context/WatchlistContext';
 import type { ZangetsuSource } from '@/types/provider';
-import {
-  PuzzleIcon,
-  SearchIcon,
-  CloseIcon,
-  PlusIcon,
-} from '@/components/Icons';
+import { PuzzleIcon, SearchIcon, CloseIcon, PlusIcon } from '@/components/Icons';
 
 export default function ProvidersPage() {
   const { watchlist } = useWatchlist();
@@ -39,25 +34,33 @@ export default function ProvidersPage() {
 
   // Connection testing state
   const [testingId, setTestingId] = useState<string | null>(null);
-  const [testResults, setTestResults] = useState<Record<string, { success: boolean; msg: string }>>({});
+  const [testResults, setTestResults] = useState<Record<string, { success: boolean; msg: string }>>(
+    {},
+  );
 
   const activeCount = useMemo(
     () => installedProviders.filter((p) => p.isEnabled).length,
-    [installedProviders]
+    [installedProviders],
   );
+
+  const catalogSources = useMemo(() => {
+    const ids = new Set(availableProviders.map((source) => source.id));
+    return [...availableProviders, ...installedProviders.filter((source) => !ids.has(source.id))];
+  }, [availableProviders, installedProviders]);
 
   // Filtered providers
   const filteredSources = useMemo(() => {
-    return availableProviders.filter((source) => {
+    return catalogSources.filter((source) => {
       if (activeFilter === 'anime' && source.type !== 'anime') return false;
-      if (activeFilter === 'movie' && source.type !== 'movie' && source.type !== 'all') return false;
+      if (activeFilter === 'movie' && source.type !== 'movie' && source.type !== 'tv' && source.type !== 'all')
+        return false;
       if (activeFilter === 'installed') {
         const isInst = installedProviders.some((p) => p.id === source.id);
         if (!isInst) return false;
       }
 
       if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
+        const q = searchQuery.trim().toLowerCase();
         return (
           source.name.toLowerCase().includes(q) ||
           source.lang.toLowerCase().includes(q) ||
@@ -67,7 +70,7 @@ export default function ProvidersPage() {
 
       return true;
     });
-  }, [availableProviders, installedProviders, activeFilter, searchQuery]);
+  }, [catalogSources, installedProviders, activeFilter, searchQuery]);
 
   const handleTestConnection = async (source: ZangetsuSource) => {
     setTestingId(source.id);
@@ -131,14 +134,18 @@ export default function ProvidersPage() {
     setIsAddingRepo(true);
     setRepoError('');
 
-    const result = await addCustomRepo(repoUrlInput.trim());
-    setIsAddingRepo(false);
-
-    if (result.ok) {
-      setShowAddRepoModal(false);
-      setRepoUrlInput('');
-    } else {
-      setRepoError(result.error || 'Could not fetch that repository.');
+    try {
+      const result = await addCustomRepo(repoUrlInput.trim());
+      if (result.ok) {
+        setShowAddRepoModal(false);
+        setRepoUrlInput('');
+      } else {
+        setRepoError(result.error || 'Could not fetch that repository.');
+      }
+    } catch {
+      setRepoError('Could not fetch that repository.');
+    } finally {
+      setIsAddingRepo(false);
     }
   };
 
@@ -151,43 +158,49 @@ export default function ProvidersPage() {
   };
 
   return (
-    <div className="toggle-box-app">
+    <div className="toggle-box-app extensions-page">
       <Navbar watchlistCount={watchlist.length} />
 
-      {/* Cinematic Hero matching MyStuff and Category pages with backdrop */}
-      <PageHero
-        backgroundImage="https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=1920&q=80"
-        eyebrow="EXTENSIONS"
-        badge="ZANGETSU ECOSYSTEM"
-        title="Streaming Extensions"
-        description="Integrate streaming scrapers from Spyou/zangetsu-providers to stream movies, series, and anime directly in Tea+. Each extension runs on-demand with direct HLS playback."
-        meta={[
-          `${availableProviders.length} Sources Available`,
-          `${activeCount} Active Extensions`,
-          'Official Zangetsu Manifest',
-        ]}
-        actions={
-          <>
-            <button
-              className="modal-btn-play"
-              type="button"
-              onClick={handleInstallAll}
-            >
-              <span>Install All Extensions</span>
-            </button>
-            <button
-              className="modal-btn-icon"
-              type="button"
-              onClick={() => setShowAddRepoModal(true)}
-            >
-              <PlusIcon size={16} />
-              <span>Add Custom Repo</span>
-            </button>
-          </>
-        }
-      />
+      <main className="extensions-main">
+        <header className="extensions-hero">
+          <div className="extensions-hero-copy">
+            <div className="extensions-eyebrow">
+              <span /> Tea+ workspace
+            </div>
+            <h1>Extensions</h1>
+            <p>Manage your streaming sources and customize your Tea+ experience.</p>
+            <div className="extensions-hero-actions">
+              <button className="extensions-primary" type="button" onClick={handleInstallAll}>
+                Install all extensions
+              </button>
+              <button
+                className="extensions-secondary"
+                type="button"
+                onClick={() => setShowAddRepoModal(true)}
+              >
+                <PlusIcon size={16} /> Add repository
+              </button>
+            </div>
+          </div>
+          <div className="extensions-hero-summary" aria-label="Extension overview">
+            <div className="extensions-hero-icon">
+              <PuzzleIcon size={28} />
+            </div>
+            <div>
+              <strong>{availableProviders.length}</strong>
+              <span>Available</span>
+            </div>
+            <div>
+              <strong>{activeCount}</strong>
+              <span>Active</span>
+            </div>
+          </div>
+        </header>
 
-      <main className="main-content">
+        <div className="extensions-section-heading">
+          <p>Library</p>
+          <h2>Browse extensions</h2>
+        </div>
         {manifestInfo?.usingFallback && manifestInfo.manifestError ? (
           <p className="catalog-empty-copy" style={{ marginBottom: '1.25rem' }}>
             The extension repository did not download. {manifestInfo.manifestError}
@@ -228,14 +241,14 @@ export default function ProvidersPage() {
                   className={`filter-pill ${activeFilter === 'all' ? 'filter-pill-active' : ''}`}
                   onClick={() => setActiveFilter('all')}
                 >
-                  All Sources ({availableProviders.length})
+                  All Sources ({catalogSources.length})
                 </button>
                 <button
                   type="button"
                   className={`filter-pill ${activeFilter === 'anime' ? 'filter-pill-active' : ''}`}
                   onClick={() => setActiveFilter('anime')}
                 >
-                  Anime ({availableProviders.filter((p) => p.type === 'anime').length})
+                  Anime ({catalogSources.filter((p) => p.type === 'anime').length})
                 </button>
                 <button
                   type="button"
@@ -243,12 +256,7 @@ export default function ProvidersPage() {
                   onClick={() => setActiveFilter('movie')}
                 >
                   Movies & Series (
-                  {
-                    availableProviders.filter(
-                      (p) => p.type === 'movie' || p.type === 'all'
-                    ).length
-                  }
-                  )
+                  {catalogSources.filter((p) => p.type === 'movie' || p.type === 'tv' || p.type === 'all').length})
                 </button>
                 <button
                   type="button"
@@ -352,9 +360,7 @@ export default function ProvidersPage() {
                         <span className="extension-tag-pill">{source.lang.toUpperCase()}</span>
                         {isInstalled && (
                           <span
-                            className={`extension-status-dot ${
-                              isEnabled ? 'active' : 'disabled'
-                            }`}
+                            className={`extension-status-dot ${isEnabled ? 'active' : 'disabled'}`}
                           >
                             {isEnabled ? 'Active' : 'Disabled'}
                           </span>
@@ -364,7 +370,10 @@ export default function ProvidersPage() {
 
                     {/* Toggle switch for installed extensions */}
                     {isInstalled && (
-                      <label className="extension-toggle-switch" title={isEnabled ? 'Disable' : 'Enable'}>
+                      <label
+                        className="extension-toggle-switch"
+                        title={isEnabled ? 'Disable' : 'Enable'}
+                      >
                         <input
                           type="checkbox"
                           checked={isEnabled}
@@ -415,7 +424,12 @@ export default function ProvidersPage() {
                         className="modal-btn-play"
                         onClick={() => installProvider(source)}
                         type="button"
-                        style={{ width: '100%', justifyContent: 'center', padding: '0.45rem 1rem', fontSize: '0.85rem' }}
+                        style={{
+                          width: '100%',
+                          justifyContent: 'center',
+                          padding: '0.45rem 1rem',
+                          fontSize: '0.85rem',
+                        }}
                       >
                         <PlusIcon size={15} />
                         <span>Install Extension</span>
@@ -432,7 +446,11 @@ export default function ProvidersPage() {
       {/* Add Custom Repo Modal */}
       {showAddRepoModal && (
         <div className="modal-backdrop" onClick={() => setShowAddRepoModal(false)}>
-          <div className="modal-dialog" style={{ maxWidth: '460px' }} onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal-dialog"
+            style={{ maxWidth: '460px' }}
+            onClick={(e) => e.stopPropagation()}
+          >
             <button
               className="modal-close-btn"
               onClick={() => setShowAddRepoModal(false)}
@@ -443,10 +461,24 @@ export default function ProvidersPage() {
             </button>
 
             <div style={{ padding: '2rem' }}>
-              <h2 style={{ fontSize: '1.25rem', fontWeight: 800, marginBottom: '0.5rem', color: '#fff' }}>
+              <h2
+                style={{
+                  fontSize: '1.25rem',
+                  fontWeight: 800,
+                  marginBottom: '0.5rem',
+                  color: '#fff',
+                }}
+              >
                 Add Custom Manifest
               </h2>
-              <p style={{ fontSize: '0.88rem', color: 'rgba(255,255,255,0.7)', marginBottom: '1.25rem', lineHeight: '1.5' }}>
+              <p
+                style={{
+                  fontSize: '0.88rem',
+                  color: 'rgba(255,255,255,0.7)',
+                  marginBottom: '1.25rem',
+                  lineHeight: '1.5',
+                }}
+              >
                 Paste a GitHub repository, or a direct link to its <code>index.json</code>.
               </p>
 
@@ -458,7 +490,12 @@ export default function ProvidersPage() {
                   onChange={(e) => setRepoUrlInput(e.target.value)}
                   required
                   className="providers-search-field"
-                  style={{ width: '100%', padding: '0.75rem 1rem', marginBottom: '1rem', borderRadius: '8px' }}
+                  style={{
+                    width: '100%',
+                    padding: '0.75rem 1rem',
+                    marginBottom: '1rem',
+                    borderRadius: '8px',
+                  }}
                 />
 
                 {repoError && (
@@ -467,7 +504,14 @@ export default function ProvidersPage() {
                   </div>
                 )}
 
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '1rem' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'flex-end',
+                    gap: '0.75rem',
+                    marginTop: '1rem',
+                  }}
+                >
                   <button
                     type="button"
                     className="filter-pill"
