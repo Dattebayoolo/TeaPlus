@@ -1,7 +1,14 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import type { MediaItem } from '@/types/media';
+
+export interface PlaybackPosition {
+  time: number;
+  duration: number;
+  season: number;
+  episode: number;
+}
 
 interface WatchlistContextType {
   watchlist: string[];
@@ -14,7 +21,10 @@ interface WatchlistContextType {
   setSelectedMedia: (item: MediaItem | null) => void;
   watchProgress: Record<string, number>;
   updateWatchProgress: (id: string, percent: number) => void;
+  playbackPositions: Record<string, PlaybackPosition>;
+  savePlaybackPosition: (id: string, position: PlaybackPosition) => void;
   clearWatchlist: () => void;
+  clearWatchProgress: () => void;
 }
 
 const WatchlistContext = createContext<WatchlistContextType | undefined>(undefined);
@@ -25,6 +35,7 @@ export const WatchlistProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [selectedMedia, setSelectedMedia] = useState<MediaItem | null>(null);
   const [watchProgress, setWatchProgress] = useState<Record<string, number>>({});
+  const [playbackPositions, setPlaybackPositions] = useState<Record<string, PlaybackPosition>>({});
 
   // Load from localStorage on mount
   useEffect(() => {
@@ -36,9 +47,41 @@ export const WatchlistProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (stored) setWatchlist(JSON.parse(stored));
       if (storedItems) setSavedItems(JSON.parse(storedItems));
       if (storedProgress) setWatchProgress(JSON.parse(storedProgress));
+      const positions = localStorage.getItem('togglebox_playback_positions');
+      if (positions) setPlaybackPositions(JSON.parse(positions));
     } catch {
       // Ignore storage errors
     }
+  }, []);
+
+  const savePlaybackPosition = useCallback((id: string, position: PlaybackPosition) => {
+    if (
+      !Number.isFinite(position.time) ||
+      !Number.isFinite(position.duration) ||
+      position.duration <= 0
+    )
+      return;
+    setPlaybackPositions((previous) => {
+      const next = { ...previous, [id]: position };
+      try {
+        localStorage.setItem('togglebox_playback_positions', JSON.stringify(next));
+      } catch {
+        /* Storage unavailable */
+      }
+      return next;
+    });
+    setWatchProgress((previous) => {
+      const next = {
+        ...previous,
+        [id]: Math.min(100, Math.max(0, (position.time / position.duration) * 100)),
+      };
+      try {
+        localStorage.setItem('togglebox_watch_progress', JSON.stringify(next));
+      } catch {
+        /* Storage unavailable */
+      }
+      return next;
+    });
   }, []);
 
   const triggerToast = (msg: string) => {
@@ -69,7 +112,19 @@ export const WatchlistProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     } catch {
       // Ignore
     }
-    triggerToast('Watchlist cleared');
+    triggerToast('Library cleared');
+  };
+
+  const clearWatchProgress = () => {
+    setWatchProgress({});
+    setPlaybackPositions({});
+    try {
+      localStorage.removeItem('togglebox_watch_progress');
+      localStorage.removeItem('togglebox_playback_positions');
+    } catch {
+      /* Storage unavailable */
+    }
+    triggerToast('Viewing progress cleared');
   };
 
   const toggleWatchlist = (item: MediaItem) => {
@@ -80,11 +135,11 @@ export const WatchlistProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (isPresent) {
       updatedList = watchlist.filter((id) => id !== item.id);
       updatedItems = savedItems.filter((it) => it.id !== item.id);
-      triggerToast(`Removed "${item.title}" from Watchlist`);
+      triggerToast(`Removed "${item.title}" from Library`);
     } else {
       updatedList = [...watchlist, item.id];
       updatedItems = [...savedItems.filter((it) => it.id !== item.id), item];
-      triggerToast(`Added "${item.title}" to Watchlist`);
+      triggerToast(`Added "${item.title}" to Library`);
     }
 
     setWatchlist(updatedList);
@@ -113,7 +168,10 @@ export const WatchlistProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setSelectedMedia,
         watchProgress,
         updateWatchProgress,
+        playbackPositions,
+        savePlaybackPosition,
         clearWatchlist,
+        clearWatchProgress,
       }}
     >
       {children}

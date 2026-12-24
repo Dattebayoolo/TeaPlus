@@ -37,8 +37,8 @@ const MediaCardInner: React.FC<MediaCardProps> = ({
   // Landscape cards prefer 16:9 backdrop; portrait cards prefer 2:3 poster
   const isPortrait = cardLayout === 'portrait';
   const displayImage = isPortrait
-    ? (item.posterUrl || item.backdropUrl || '')
-    : (item.backdropUrl || item.posterUrl || '');
+    ? item.posterUrl || item.backdropUrl || ''
+    : item.backdropUrl || item.posterUrl || '';
 
   const handleCardClick = () => {
     onSelect(item);
@@ -142,8 +142,8 @@ const MediaCardInner: React.FC<MediaCardProps> = ({
                   e.stopPropagation();
                   onToggleWatchlist(item);
                 }}
-                title={isInWatchlist ? 'Remove from Watchlist' : 'Add to Watchlist'}
-                aria-label="Toggle Watchlist"
+                title={isInWatchlist ? 'Remove from Library' : 'Add to Library'}
+                aria-label="Toggle Library"
                 aria-pressed={isInWatchlist}
                 type="button"
               >

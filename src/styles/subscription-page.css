@@ -1,0 +1,55 @@
+.subscription-page .account-card { scroll-margin-top: 6rem; }
+.subscription-page .account-card .account-kicker { color: #aaa; margin-bottom: .6rem; }
+.subscription-link, .subscription-option button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: .65rem 1rem;
+  border: 1px solid #3a3a3a;
+  border-radius: 999px;
+  background: #202020;
+  color: #fff;
+  font: inherit;
+  font-size: .88rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.subscription-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem; }
+.subscription-option {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1rem;
+  padding: clamp(1rem, 2vw, 1.5rem);
+  border: 1px solid #303030;
+  border-radius: 14px;
+  background: #191919;
+}
+.subscription-option.is-member { border-color: #555; background: linear-gradient(155deg, #252525, #191919 55%); }
+.subscription-option-heading { min-height: 7.5rem; }
+.subscription-badge {
+  display: inline-block;
+  padding: .25rem .55rem;
+  margin-bottom: .7rem;
+  border-radius: 999px;
+  background: #303030;
+  color: #ddd;
+  font-size: .72rem;
+  font-weight: 700;
+}
+.subscription-option h3 { margin: 0 0 .3rem; font-size: 1.3rem; }
+.subscription-option p { margin: 0; font-size: .9rem; }
+.subscription-price { display: grid; gap: .1rem; }
+.subscription-price strong { font-size: 2rem; line-height: 1; }
+.subscription-price span, .subscription-note { color: #aaa; font-size: .8rem; }
+.subscription-option button { width: 100%; }
+.subscription-features { display: grid; gap: .75rem; list-style: none; padding: 1rem 0 0; margin: 0; border-top: 1px solid #353535; }
+.subscription-features li { display: flex; gap: .6rem; color: #ddd; font-size: .9rem; }
+.subscription-features li span { color: #c4b5fd; }
+.subscription-page .subscription-note { margin: 1rem 0 0; }
+.subscription-option button:disabled { opacity: .55; cursor: default; }
+@media (max-width: 600px) {
+  .subscription-options { grid-template-columns: minmax(0, 1fr); }
+  .subscription-option-heading { min-height: 0; }
+}

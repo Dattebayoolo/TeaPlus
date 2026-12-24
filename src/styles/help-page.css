@@ -1,0 +1,41 @@
+.help-content { display: grid; gap: 1rem; min-width: 0; }
+.help-nav button {
+  padding: .7rem .9rem;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #bbb;
+  text-align: left;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.help-nav button:hover, .help-nav button.is-current { background: #222; color: #fff; }
+.help-search {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  padding: .8rem 1rem;
+  border: 1px solid #383838;
+  border-radius: 12px;
+  background: #161616;
+  color: #aaa;
+}
+.help-search input { width: 100%; border: 0; outline: 0; background: transparent; color: #fff; font: inherit; }
+.help-search:focus-within { outline: 2px solid #c4b5fd; outline-offset: 3px; }
+.help-topic h2 { margin-bottom: .8rem; }
+.help-topic details { border-top: 1px solid #303030; }
+.help-topic summary { padding: 1rem 0; color: #eee; font-weight: 600; cursor: pointer; }
+.help-topic details p { margin: 0 0 1rem; line-height: 1.6; }
+.help-links { display: flex; flex-wrap: wrap; gap: .6rem; }
+.help-links a, .help-empty button {
+  padding: .6rem .9rem;
+  border: 1px solid #383838;
+  border-radius: 999px;
+  background: #202020;
+  color: #eee;
+  text-decoration: none;
+  cursor: pointer;
+}
+.help-empty { color: #aaa; }
+.help-empty button { margin-top: .6rem; }

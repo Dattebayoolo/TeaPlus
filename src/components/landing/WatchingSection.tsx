@@ -14,7 +14,7 @@ const STEPS = [
   {
     n: '02',
     title: 'Save it',
-    body: 'Add titles to your watchlist and pick up from the point you left off.',
+    body: 'Add titles to your library and pick up from the point you left off.',
   },
   {
     n: '03',
@@ -26,7 +26,7 @@ const STEPS = [
 const POINTS = [
   { label: 'Playback', value: 'Adaptive streaming with mirror failover' },
   { label: 'Languages', value: `${LANGUAGES.length} display languages, including right-to-left` },
-  { label: 'Library', value: 'Watchlist and progress stay in this browser' },
+  { label: 'Library', value: 'Library and progress stay in this browser' },
   { label: 'Sources', value: 'Enable extensions, or add your own repository' },
 ];
 

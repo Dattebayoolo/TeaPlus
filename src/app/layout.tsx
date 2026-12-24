@@ -3,9 +3,11 @@ import Script from 'next/script';
 import { Outfit } from 'next/font/google';
 import './globals.css';
 import '@/styles/m3-expressive.css';
+import '@/styles/account-settings.css';
 import { WatchlistProvider } from '@/context/WatchlistContext';
 import { LanguageProvider } from '@/context/LanguageContext';
 import { ProviderProvider } from '@/context/ProviderContext';
+import { ProfileProvider } from '@/context/ProfileContext';
 
 const outfit = Outfit({
   subsets: ['latin'],
@@ -48,7 +50,9 @@ export default function RootLayout({
         />
         <WatchlistProvider>
           <LanguageProvider>
-            <ProviderProvider>{children}</ProviderProvider>
+            <ProfileProvider>
+              <ProviderProvider>{children}</ProviderProvider>
+            </ProfileProvider>
           </LanguageProvider>
         </WatchlistProvider>
       </body>

@@ -280,7 +280,7 @@ export const DUPAHIYA_DETAILS: FullMediaDetail = {
   tagline: 'Dhadakpur is back with a new wave of chaos',
   synopsis:
     "Dhadakpur is back! Banwari's barren land is chosen for a mobile tower-but villagers link everything from typhoid to tsunamis to it. Bhugol is famous now, but only as a female influencer. Roshni's SSC challenge seems insurmountable but Amavas is right there to shake things up.",
-  backdropUrl: '/api/media/media_1791277209569.png',
+  backdropUrl: '/images/fallback-backdrop.svg',
   posterUrl:
     'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=500&auto=format&fit=crop',
   year: 2026,

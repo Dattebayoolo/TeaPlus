@@ -7,17 +7,16 @@ import {
   ToggleBoxLogo,
   SearchIcon,
   ListIcon,
-  CheckIcon,
   SettingsIcon,
   BookmarkIcon,
   HelpIcon,
-  LogoutIcon,
   SparklesIcon,
   PuzzleIcon,
 } from './Icons';
 import { SearchModal } from './SearchModal';
 import { LanguageSelector } from './LanguageSelector';
 import { useProviders } from '@/context/ProviderContext';
+import { profileInitials, useProfile } from '@/context/ProfileContext';
 
 const genreDropdownItems = [
   {
@@ -76,17 +75,6 @@ const genreDropdownItems = [
   },
 ] as const;
 
-const MEMBERSHIP_STORAGE_KEY = 'teaplus_membership';
-const MEMBERSHIP_EVENT = 'teaplus-membership-change';
-
-const readMembershipStatus = (): boolean => {
-  try {
-    return window.localStorage.getItem(MEMBERSHIP_STORAGE_KEY) === 'vip';
-  } catch {
-    return false;
-  }
-};
-
 interface NavbarProps {
   searchQuery?: string;
   onSearchChange?: (q: string) => void;
@@ -102,11 +90,29 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showGenresMenu, setShowGenresMenu] = useState(false);
-  const [isSubscribed, setIsSubscribed] = useState(false);
+  const { profile } = useProfile();
+  const [isMember, setIsMember] = useState(false);
+  useEffect(() => {
+    const sync = () => {
+      try {
+        setIsMember(localStorage.getItem('teaplus_membership') === 'vip');
+      } catch {
+        setIsMember(false);
+      }
+    };
+    sync();
+    window.addEventListener('storage', sync);
+    window.addEventListener('teaplus-membership-change', sync);
+    return () => {
+      window.removeEventListener('storage', sync);
+      window.removeEventListener('teaplus-membership-change', sync);
+    };
+  }, []);
   // v0.2: scroll shadow
   const [isScrolled, setIsScrolled] = useState(false);
 
   const profileRef = useRef<HTMLDivElement>(null);
+  const profileTriggerRef = useRef<HTMLButtonElement>(null);
   const genresRef = useRef<HTMLDivElement>(null);
   const genresTriggerRef = useRef<HTMLButtonElement>(null);
   const genresListRef = useRef<HTMLElement>(null);
@@ -141,42 +147,12 @@ export const Navbar: React.FC<NavbarProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Sync membership status with localStorage and cross-component/tab events
-  useEffect(() => {
-    setIsSubscribed(readMembershipStatus());
-
-    const syncMembership = () => {
-      setIsSubscribed(readMembershipStatus());
-    };
-
-    const handleStorage = (e: StorageEvent) => {
-      if (e.key === null || e.key === MEMBERSHIP_STORAGE_KEY) {
-        syncMembership();
-      }
-    };
-
-    window.addEventListener(MEMBERSHIP_EVENT, syncMembership);
-    window.addEventListener('storage', handleStorage);
-    return () => {
-      window.removeEventListener(MEMBERSHIP_EVENT, syncMembership);
-      window.removeEventListener('storage', handleStorage);
-    };
-  }, []);
-
-  const updateMembership = (nextSubscribed: boolean) => {
-    setIsSubscribed(nextSubscribed);
-    try {
-      window.localStorage.setItem(MEMBERSHIP_STORAGE_KEY, nextSubscribed ? 'vip' : 'standard');
-    } catch {
-      // Ignore storage quota / private-mode errors
-    }
-    window.dispatchEvent(new Event(MEMBERSHIP_EVENT));
-  };
-
   // Global keyboard shortcut to open search modal (Ctrl+K, Cmd+K, or '/') and Escape menus
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (profileRef.current?.contains(document.activeElement))
+          profileTriggerRef.current?.focus();
         if (genresListRef.current?.contains(document.activeElement)) {
           genresTriggerRef.current?.focus();
         }
@@ -324,8 +300,16 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
 
           {/* User profile avatar */}
-          <div className="dropdown-wrapper" ref={profileRef}>
+          <div
+            className="dropdown-wrapper"
+            ref={profileRef}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+                setShowProfileMenu(false);
+            }}
+          >
             <button
+              ref={profileTriggerRef}
               className={`avatar-btn${showProfileMenu ? ' is-active' : ''}`}
               onClick={() => {
                 setShowGenresMenu(false);
@@ -333,25 +317,25 @@ export const Navbar: React.FC<NavbarProps> = ({
               }}
               title="Profile & Settings"
               aria-label="Profile"
-              aria-haspopup="menu"
+              aria-controls={showProfileMenu ? 'profile-navigation' : undefined}
               aria-expanded={showProfileMenu}
               type="button"
             >
-              <div className="avatar-circle">
-                <span className="avatar-initials">KM</span>
+              <div className={`avatar-circle profile-color-${profile.avatar}`}>
+                <span className="avatar-initials">{profileInitials(profile.name)}</span>
                 <span className="avatar-status-dot" />
               </div>
             </button>
             {showProfileMenu && (
-              <div className="dropdown-menu profile-menu">
+              <div className="dropdown-menu profile-menu" id="profile-navigation">
                 {/* Profile Header Card */}
                 <div className="profile-header-card">
-                  <div className="profile-avatar-large">
-                    <span aria-hidden="true">KM</span>
+                  <div className={`profile-avatar-large profile-color-${profile.avatar}`}>
+                    <span aria-hidden="true">{profileInitials(profile.name)}</span>
                   </div>
                   <div className="profile-details">
                     <span className="profile-eyebrow">Account</span>
-                    <strong className="profile-name">Kazam Mahmood</strong>
+                    <strong className="profile-name">{profile.name}</strong>
                     <div className="profile-status-pill">
                       <span className="status-indicator-green" />
                       <span>Primary Profile</span>
@@ -359,27 +343,23 @@ export const Navbar: React.FC<NavbarProps> = ({
                   </div>
                 </div>
 
-                {/* Membership Plan — Prime-style subtle row */}
-                <div className={`profile-tier-card ${isSubscribed ? 'is-vip' : 'is-free'}`}>
+                <div className={`profile-tier-card ${isMember ? 'is-vip' : 'is-free'}`}>
                   <div className="tier-card-left">
                     <SparklesIcon size={16} className="tier-icon-inline" />
                     <div className="tier-text">
                       <span className="tier-title">
-                        {isSubscribed ? 'Tea+ Member' : 'Standard Pass'}
+                        {isMember ? 'Tea+ Member' : 'Standard pass'}
                       </span>
-                      <span className="tier-desc">
-                        {isSubscribed ? 'Ultra HD 4K • Dolby Atmos' : 'Free Preview Mode'}
-                      </span>
+                      <span className="tier-desc">Subscription preview</span>
                     </div>
                   </div>
-                  <button
-                    type="button"
+                  <Link
+                    href="/subscription"
                     className="tier-toggle-btn"
-                    onClick={() => updateMembership(!isSubscribed)}
-                    title={isSubscribed ? 'Active membership' : 'Upgrade membership'}
+                    onClick={() => setShowProfileMenu(false)}
                   >
-                    {isSubscribed ? 'Active' : 'Upgrade'}
-                  </button>
+                    Manage
+                  </Link>
                 </div>
 
                 <div className="menu-divider" />
@@ -388,12 +368,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <div className="dropdown-items-group">
                   <span className="profile-group-label">Quick links</span>
                   <Link
-                    href="/mystuff"
+                    href="/library"
                     className="dropdown-item profile-nav-item"
                     onClick={() => setShowProfileMenu(false)}
                   >
                     <BookmarkIcon size={17} className="profile-nav-icon" />
-                    <span className="item-label">My Watchlist</span>
+                    <span className="item-label">Library</span>
                     {watchlistCount > 0 && (
                       <span className="item-counter-badge">{watchlistCount}</span>
                     )}
@@ -412,7 +392,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   </Link>
 
                   <Link
-                    href="/providers"
+                    href="/settings"
                     className="dropdown-item profile-nav-item"
                     onClick={() => setShowProfileMenu(false)}
                   >
@@ -421,7 +401,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   </Link>
 
                   <Link
-                    href="/#faq"
+                    href="/help"
                     className="dropdown-item profile-nav-item"
                     onClick={() => setShowProfileMenu(false)}
                   >
@@ -429,39 +409,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <span className="item-label">Help &amp; Support</span>
                   </Link>
                 </div>
-
-                <div className="menu-divider" />
-
-                {/* Sign out */}
-                <button
-                  className="dropdown-item profile-nav-item sign-out-item"
-                  onClick={() => {
-                    updateMembership(false);
-                    setShowProfileMenu(false);
-                  }}
-                  type="button"
-                >
-                  <LogoutIcon size={17} className="profile-nav-icon" />
-                  <span className="item-label">Sign Out</span>
-                </button>
               </div>
             )}
           </div>
 
           {/* Join Tea+ CTA — v0.2 gradient */}
-          <button
-            className={`join-prime-btn${isSubscribed ? ' subscribed' : ''}`}
-            onClick={() => updateMembership(!isSubscribed)}
-            type="button"
-          >
-            {isSubscribed ? (
-              <>
-                <CheckIcon size={15} /> Member
-              </>
-            ) : (
-              'Join Tea+'
-            )}
-          </button>
+          <Link className="join-prime-btn" href="/subscription">
+            See plans
+          </Link>
         </div>
       </header>
 

@@ -110,10 +110,7 @@ export default function BrowseCatalogPage() {
 
       {/* Featured Spotlight Animated Hero Carousel */}
       {!searchQuery && !isLoading && carouselItems.length > 0 && (
-        <HeroCarousel
-          items={carouselItems}
-          badgePrefix="Featured Spotlight"
-        />
+        <HeroCarousel items={carouselItems} badgePrefix="Featured Spotlight" />
       )}
 
       {/* Main Content: Streaming Category Rows */}

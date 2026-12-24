@@ -132,9 +132,7 @@ const HeroCarouselInner: React.FC<HeroCarouselProps> = ({
             {currentItem.rating && (
               <span className="hero-carousel-meta-tag rating-tag">{currentItem.rating}</span>
             )}
-            {currentItem.year && (
-              <span className="hero-carousel-meta-tag">{currentItem.year}</span>
-            )}
+            {currentItem.year && <span className="hero-carousel-meta-tag">{currentItem.year}</span>}
             {currentItem.duration && (
               <span className="hero-carousel-meta-tag">{currentItem.duration}</span>
             )}
@@ -143,9 +141,7 @@ const HeroCarouselInner: React.FC<HeroCarouselProps> = ({
           </div>
 
           {/* Synopsis */}
-          {currentItem.synopsis && (
-            <p className="hero-carousel-synopsis">{currentItem.synopsis}</p>
-          )}
+          {currentItem.synopsis && <p className="hero-carousel-synopsis">{currentItem.synopsis}</p>}
 
           {/* Interactive Actions */}
           <div className="hero-carousel-actions">
@@ -163,10 +159,10 @@ const HeroCarouselInner: React.FC<HeroCarouselProps> = ({
               className={`hero-btn-watchlist ${isInList ? 'is-active' : ''}`}
               type="button"
               onClick={() => toggleWatchlist(currentItem)}
-              title={isInList ? 'Remove from Watchlist' : 'Add to Watchlist'}
+              title={isInList ? 'Remove from Library' : 'Add to Library'}
             >
               {isInList ? <CheckIcon size={18} /> : <PlusIcon size={18} />}
-              <span>{isInList ? 'Added' : 'Watchlist'}</span>
+              <span>{isInList ? 'Added' : 'Library'}</span>
             </button>
 
             <button

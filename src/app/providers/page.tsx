@@ -38,11 +38,6 @@ export default function ProvidersPage() {
     {},
   );
 
-  const activeCount = useMemo(
-    () => installedProviders.filter((p) => p.isEnabled).length,
-    [installedProviders],
-  );
-
   const catalogSources = useMemo(() => {
     const ids = new Set(availableProviders.map((source) => source.id));
     return [...availableProviders, ...installedProviders.filter((source) => !ids.has(source.id))];
@@ -52,7 +47,12 @@ export default function ProvidersPage() {
   const filteredSources = useMemo(() => {
     return catalogSources.filter((source) => {
       if (activeFilter === 'anime' && source.type !== 'anime') return false;
-      if (activeFilter === 'movie' && source.type !== 'movie' && source.type !== 'tv' && source.type !== 'all')
+      if (
+        activeFilter === 'movie' &&
+        source.type !== 'movie' &&
+        source.type !== 'tv' &&
+        source.type !== 'all'
+      )
         return false;
       if (activeFilter === 'installed') {
         const isInst = installedProviders.some((p) => p.id === source.id);
@@ -158,289 +158,279 @@ export default function ProvidersPage() {
   };
 
   return (
-    <div className="toggle-box-app extensions-page">
+    <div className="toggle-box-app extensions-page account-page">
       <Navbar watchlistCount={watchlist.length} />
 
-      <main className="extensions-main">
-        <header className="extensions-hero">
-          <div className="extensions-hero-copy">
-            <div className="extensions-eyebrow">
-              <span /> Tea+ workspace
-            </div>
-            <h1>Extensions</h1>
-            <p>Manage your streaming sources and customize your Tea+ experience.</p>
-            <div className="extensions-hero-actions">
-              <button className="extensions-primary" type="button" onClick={handleInstallAll}>
-                Install all extensions
-              </button>
-              <button
-                className="extensions-secondary"
-                type="button"
-                onClick={() => setShowAddRepoModal(true)}
-              >
-                <PlusIcon size={16} /> Add repository
-              </button>
-            </div>
-          </div>
-          <div className="extensions-hero-summary" aria-label="Extension overview">
-            <div className="extensions-hero-icon">
-              <PuzzleIcon size={28} />
-            </div>
-            <div>
-              <strong>{availableProviders.length}</strong>
-              <span>Available</span>
-            </div>
-            <div>
-              <strong>{activeCount}</strong>
-              <span>Active</span>
-            </div>
-          </div>
+      <main className="account-main extensions-main">
+        <header className="account-heading">
+          <p className="account-kicker">Tea+ workspace</p>
+          <h1>Extensions</h1>
+          <p>Manage your streaming sources and customize your Tea+ experience.</p>
         </header>
-
-        <div className="extensions-section-heading">
-          <p>Library</p>
-          <h2>Browse extensions</h2>
-        </div>
-        {manifestInfo?.usingFallback && manifestInfo.manifestError ? (
-          <p className="catalog-empty-copy" style={{ marginBottom: '1.25rem' }}>
-            The extension repository did not download. {manifestInfo.manifestError}
-          </p>
-        ) : null}
-
-        {customRepos.length > 0 ? (
-          <div className="filter-pills-list" style={{ marginBottom: '1.25rem', flexWrap: 'wrap' }}>
-            {customRepos.map((repo) => (
-              <span key={repo} className="filter-pill" title={repo}>
-                {repo.replace(/^https?:\/\//, '')}
-                <button
-                  type="button"
-                  onClick={() => removeCustomRepo(repo)}
-                  aria-label={`Remove repository ${repo}`}
-                  style={{
-                    marginLeft: '0.55rem',
-                    background: 'transparent',
-                    border: 0,
-                    color: 'inherit',
-                    cursor: 'pointer',
-                    font: 'inherit',
-                  }}
-                >
-                  Remove
-                </button>
-              </span>
+        <div className="account-layout extensions-layout">
+          <nav className="account-nav extensions-nav" aria-label="Extension categories">
+            {(
+              [
+                ['all', 'All sources', catalogSources.length],
+                ['anime', 'Anime', catalogSources.filter((p) => p.type === 'anime').length],
+                [
+                  'movie',
+                  'Movies & series',
+                  catalogSources.filter(
+                    (p) => p.type === 'movie' || p.type === 'tv' || p.type === 'all',
+                  ).length,
+                ],
+                ['installed', 'Installed', installedProviders.length],
+              ] as const
+            ).map(([filter, label, count]) => (
+              <button
+                key={filter}
+                type="button"
+                className={activeFilter === filter ? 'is-current' : ''}
+                aria-pressed={activeFilter === filter}
+                onClick={() => setActiveFilter(filter)}
+              >
+                <span>{label}</span>
+                <span>{count}</span>
+              </button>
             ))}
-          </div>
-        ) : null}
-        {/* Filter & Search Bar — 100% Matching site filter bar */}
-        <div className="filter-bar-container" style={{ padding: '0 0 1.5rem 0' }}>
-          <div className="filter-bar-inner">
-            <div className="filter-genre-scroll-wrap">
-              <div className="filter-pills-list">
+          </nav>
+          <div className="extensions-content">
+            <div className="extensions-actions">
+              <div className="extensions-action-buttons">
                 <button
+                  className="extensions-primary"
                   type="button"
-                  className={`filter-pill ${activeFilter === 'all' ? 'filter-pill-active' : ''}`}
-                  onClick={() => setActiveFilter('all')}
+                  onClick={handleInstallAll}
+                  disabled={
+                    isLoadingManifest ||
+                    !availableProviders.some((p) => !installedProviders.some((i) => i.id === p.id))
+                  }
                 >
-                  All Sources ({catalogSources.length})
+                  Install all
                 </button>
                 <button
+                  className="extensions-secondary"
                   type="button"
-                  className={`filter-pill ${activeFilter === 'anime' ? 'filter-pill-active' : ''}`}
-                  onClick={() => setActiveFilter('anime')}
+                  onClick={() => setShowAddRepoModal(true)}
                 >
-                  Anime ({catalogSources.filter((p) => p.type === 'anime').length})
-                </button>
-                <button
-                  type="button"
-                  className={`filter-pill ${activeFilter === 'movie' ? 'filter-pill-active' : ''}`}
-                  onClick={() => setActiveFilter('movie')}
-                >
-                  Movies & Series (
-                  {catalogSources.filter((p) => p.type === 'movie' || p.type === 'tv' || p.type === 'all').length})
-                </button>
-                <button
-                  type="button"
-                  className={`filter-pill ${activeFilter === 'installed' ? 'filter-pill-active' : ''}`}
-                  onClick={() => setActiveFilter('installed')}
-                >
-                  Installed ({installedProviders.length})
+                  <PlusIcon size={16} /> Add repository
                 </button>
               </div>
             </div>
+            {manifestInfo?.usingFallback && manifestInfo.manifestError ? (
+              <p className="catalog-empty-copy" style={{ marginBottom: '1.25rem' }}>
+                The extension repository did not download. {manifestInfo.manifestError}
+              </p>
+            ) : null}
 
-            <div className="filter-controls-right">
-              <div className="providers-search-input-wrap">
-                <SearchIcon size={14} className="search-icon" />
-                <input
-                  type="text"
-                  placeholder="Filter by name, language..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="providers-search-field"
-                />
-                {searchQuery && (
-                  <button
-                    className="clear-search-btn"
-                    onClick={() => setSearchQuery('')}
-                    type="button"
-                  >
-                    <CloseIcon size={12} />
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Extensions Cards Grid */}
-        {isLoadingManifest ? (
-          <div className="loading-skeleton-container" style={{ padding: '2rem 0' }}>
-            <div className="skeleton-row">
-              <div className="skeleton-title" />
-              <div className="skeleton-cards">
-                {[1, 2, 3, 4, 5, 6].map((m) => (
-                  <div key={m} className="skeleton-card" />
+            {customRepos.length > 0 ? (
+              <div
+                className="filter-pills-list"
+                style={{ marginBottom: '1.25rem', flexWrap: 'wrap' }}
+              >
+                {customRepos.map((repo) => (
+                  <span key={repo} className="filter-pill" title={repo}>
+                    {repo.replace(/^https?:\/\//, '')}
+                    <button
+                      type="button"
+                      onClick={() => removeCustomRepo(repo)}
+                      aria-label={`Remove repository ${repo}`}
+                      style={{
+                        marginLeft: '0.55rem',
+                        background: 'transparent',
+                        border: 0,
+                        color: 'inherit',
+                        cursor: 'pointer',
+                        font: 'inherit',
+                      }}
+                    >
+                      Remove
+                    </button>
+                  </span>
                 ))}
               </div>
-            </div>
-          </div>
-        ) : filteredSources.length === 0 ? (
-          <div className="catalog-empty-state">
-            <h3 className="catalog-empty-title">No extensions match your filter</h3>
-            <p className="catalog-empty-copy">
-              Try switching tabs or clear your search query to view all available providers.
-            </p>
-            <button
-              className="home-empty-action"
-              onClick={() => {
-                setActiveFilter('all');
-                setSearchQuery('');
-              }}
-              type="button"
-            >
-              Reset Filters
-            </button>
-          </div>
-        ) : (
-          <div className="extensions-cards-grid">
-            {filteredSources.map((source) => {
-              const installed = installedProviders.find((p) => p.id === source.id);
-              const isInstalled = !!installed;
-              const isEnabled = installed?.isEnabled ?? false;
-              const isTesting = testingId === source.id;
-              const testResult = testResults[source.id];
-
-              return (
-                <div
-                  key={source.id}
-                  className={`extension-item-card ${isInstalled ? 'installed' : ''}`}
-                >
-                  <div className="extension-card-header">
-                    <div className="extension-icon-box">
-                      <img
-                        src={source.logo}
-                        alt={source.name}
-                        className="extension-icon-img"
-                        onError={(e) => {
-                          (e.target as HTMLElement).style.display = 'none';
-                        }}
-                      />
-                      <div className="extension-icon-fallback">
-                        <PuzzleIcon size={18} />
-                      </div>
-                    </div>
-
-                    <div className="extension-header-meta">
-                      <div className="extension-name-row">
-                        <h3 className="extension-name">{source.name}</h3>
-                        <span className="extension-version">v{source.version}</span>
-                      </div>
-                      <div className="extension-tags-row">
-                        <span className="extension-tag-pill">{source.type.toUpperCase()}</span>
-                        <span className="extension-tag-pill">{source.lang.toUpperCase()}</span>
-                        {isInstalled && (
-                          <span
-                            className={`extension-status-dot ${isEnabled ? 'active' : 'disabled'}`}
-                          >
-                            {isEnabled ? 'Active' : 'Disabled'}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Toggle switch for installed extensions */}
-                    {isInstalled && (
-                      <label
-                        className="extension-toggle-switch"
-                        title={isEnabled ? 'Disable' : 'Enable'}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={isEnabled}
-                          onChange={() => toggleProvider(source.id)}
-                        />
-                        <span className="toggle-slider" />
-                      </label>
-                    )}
-                  </div>
-
-                  <p className="extension-description">
-                    {source.description || `${source.name} streaming provider extension.`}
-                  </p>
-
-                  {/* Test Status feedback */}
-                  {testResult && (
-                    <div
-                      className={`extension-test-status ${
-                        testResult.success ? 'success' : 'failed'
-                      }`}
-                    >
-                      {testResult.msg}
-                    </div>
-                  )}
-
-                  <div className="extension-card-actions">
-                    {isInstalled ? (
-                      <>
-                        <button
-                          className="filter-pill"
-                          onClick={() => handleTestConnection(source)}
-                          disabled={isTesting}
-                          type="button"
-                          style={{ flex: 1, textAlign: 'center', justifyContent: 'center' }}
-                        >
-                          {isTesting ? 'Testing...' : 'Test Scraper'}
-                        </button>
-                        <button
-                          className="extension-remove-btn"
-                          onClick={() => uninstallProvider(source.id)}
-                          type="button"
-                        >
-                          Uninstall
-                        </button>
-                      </>
-                    ) : (
+            ) : null}
+            {/* Filter & Search Bar — 100% Matching site filter bar */}
+            <div className="filter-bar-container" style={{ padding: '0 0 1.5rem 0' }}>
+              <div className="filter-bar-inner">
+                <div className="filter-controls-right">
+                  <div className="providers-search-input-wrap">
+                    <SearchIcon size={14} className="search-icon" />
+                    <input
+                      type="text"
+                      placeholder="Filter by name, language..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="providers-search-field"
+                    />
+                    {searchQuery && (
                       <button
-                        className="modal-btn-play"
-                        onClick={() => installProvider(source)}
+                        className="clear-search-btn"
+                        onClick={() => setSearchQuery('')}
                         type="button"
-                        style={{
-                          width: '100%',
-                          justifyContent: 'center',
-                          padding: '0.45rem 1rem',
-                          fontSize: '0.85rem',
-                        }}
                       >
-                        <PlusIcon size={15} />
-                        <span>Install Extension</span>
+                        <CloseIcon size={12} />
                       </button>
                     )}
                   </div>
                 </div>
-              );
-            })}
+              </div>
+            </div>
+
+            {/* Extensions Cards Grid */}
+            {isLoadingManifest ? (
+              <div className="loading-skeleton-container" style={{ padding: '2rem 0' }}>
+                <div className="skeleton-row">
+                  <div className="skeleton-title" />
+                  <div className="skeleton-cards">
+                    {[1, 2, 3, 4, 5, 6].map((m) => (
+                      <div key={m} className="skeleton-card" />
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : filteredSources.length === 0 ? (
+              <div className="catalog-empty-state">
+                <h3 className="catalog-empty-title">No extensions match your filter</h3>
+                <p className="catalog-empty-copy">
+                  Try switching tabs or clear your search query to view all available providers.
+                </p>
+                <button
+                  className="home-empty-action"
+                  onClick={() => {
+                    setActiveFilter('all');
+                    setSearchQuery('');
+                  }}
+                  type="button"
+                >
+                  Reset Filters
+                </button>
+              </div>
+            ) : (
+              <div className="extensions-cards-grid">
+                {filteredSources.map((source) => {
+                  const installed = installedProviders.find((p) => p.id === source.id);
+                  const isInstalled = !!installed;
+                  const isEnabled = installed?.isEnabled ?? false;
+                  const isTesting = testingId === source.id;
+                  const testResult = testResults[source.id];
+
+                  return (
+                    <div
+                      key={source.id}
+                      className={`extension-item-card ${isInstalled ? 'installed' : ''}`}
+                    >
+                      <div className="extension-card-header">
+                        <div className="extension-icon-box">
+                          {source.logo?.trim() && (
+                            <img
+                              src={source.logo.trim()}
+                              alt=""
+                              className="extension-icon-img"
+                              onError={(e) => {
+                                e.currentTarget.style.display = 'none';
+                              }}
+                            />
+                          )}
+                          <div className="extension-icon-fallback">
+                            <PuzzleIcon size={18} />
+                          </div>
+                        </div>
+
+                        <div className="extension-header-meta">
+                          <div className="extension-name-row">
+                            <h3 className="extension-name">{source.name}</h3>
+                            <span className="extension-version">v{source.version}</span>
+                          </div>
+                          <div className="extension-tags-row">
+                            <span className="extension-tag-pill">{source.type.toUpperCase()}</span>
+                            <span className="extension-tag-pill">{source.lang.toUpperCase()}</span>
+                            {isInstalled && (
+                              <span
+                                className={`extension-status-dot ${isEnabled ? 'active' : 'disabled'}`}
+                              >
+                                {isEnabled ? 'Active' : 'Disabled'}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Toggle switch for installed extensions */}
+                        {isInstalled && (
+                          <label
+                            className="extension-toggle-switch"
+                            title={isEnabled ? 'Disable' : 'Enable'}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isEnabled}
+                              onChange={() => toggleProvider(source.id)}
+                            />
+                            <span className="toggle-slider" />
+                          </label>
+                        )}
+                      </div>
+
+                      <p className="extension-description">
+                        {source.description || `${source.name} streaming provider extension.`}
+                      </p>
+
+                      {/* Test Status feedback */}
+                      {testResult && (
+                        <div
+                          className={`extension-test-status ${
+                            testResult.success ? 'success' : 'failed'
+                          }`}
+                        >
+                          {testResult.msg}
+                        </div>
+                      )}
+
+                      <div className="extension-card-actions">
+                        {isInstalled ? (
+                          <>
+                            <button
+                              className="filter-pill"
+                              onClick={() => handleTestConnection(source)}
+                              disabled={isTesting}
+                              type="button"
+                              style={{ flex: 1, textAlign: 'center', justifyContent: 'center' }}
+                            >
+                              {isTesting ? 'Testing...' : 'Test Scraper'}
+                            </button>
+                            <button
+                              className="extension-remove-btn"
+                              onClick={() => uninstallProvider(source.id)}
+                              type="button"
+                            >
+                              Uninstall
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            className="modal-btn-play"
+                            onClick={() => installProvider(source)}
+                            type="button"
+                            style={{
+                              width: '100%',
+                              justifyContent: 'center',
+                              padding: '0.45rem 1rem',
+                              fontSize: '0.85rem',
+                            }}
+                          >
+                            <PlusIcon size={15} />
+                            <span>Install Extension</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
-        )}
+        </div>
       </main>
 
       {/* Add Custom Repo Modal */}

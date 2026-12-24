@@ -193,3 +193,91 @@
     justify-content: center;
   }
 }
+
+/* Library uses the same page structure and surfaces as account settings. */
+.library-main .account-heading > p:last-child {
+  color: #aaa;
+  line-height: 1.5;
+}
+
+.library-nav button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .8rem;
+  padding: .7rem .9rem;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #bbb;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.library-nav button span:last-child {
+  color: #999;
+  font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.library-nav button:hover, .library-nav button.is-current {
+  background: #222;
+  color: #fff;
+}
+
+.library-nav button.is-current span:last-child { color: #ddd; }
+.library-content { min-width: 0; }
+.watchlist-page .library-content .mystuff-header {
+  margin: 0 0 1.25rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.library-content .mystuff-title { font-size: 1.35rem; letter-spacing: 0; }
+.library-content .mystuff-subtitle { color: #aaa; margin: .35rem 0 0; }
+.library-content .mystuff-count { color: #aaa; font-size: .85rem; white-space: nowrap; }
+.library-content .mystuff-toolbar { justify-content: flex-end; }
+.library-content .mystuff-grid { grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr)); }
+.library-content .empty-state-card { background: #121212; border-color: #292929; }
+.library-content .empty-state-icon { color: #ddd; }
+.library-nav :focus-visible { outline: 2px solid #c4b5fd; outline-offset: 3px; }
+
+.library-content .mystuff-empty-state {
+  padding: 0;
+  gap: 2rem;
+}
+.library-empty-shadow {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: clamp(140px, 22vw, 260px);
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+.library-empty-shadow span {
+  color: #1a1a1a;
+  text-shadow: 0 2px 20px #101010;
+  font-size: clamp(3rem, 8vw, 7rem);
+  font-weight: 800;
+  letter-spacing: -.065em;
+  line-height: 1;
+  white-space: nowrap;
+}
+.library-filter-empty { color: #aaa; text-align: center; }
+.library-filter-empty button {
+  margin-top: .7rem;
+  padding: .5rem .85rem;
+  border: 1px solid #383838;
+  border-radius: 10px;
+  background: #161616;
+  color: #eee;
+  cursor: pointer;
+}
+
+@media (max-width: 700px) {
+  .library-nav button { gap: .5rem; }
+  .library-content .mystuff-title-group { flex-wrap: wrap; }
+}

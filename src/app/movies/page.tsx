@@ -20,11 +20,7 @@ import { useWatchlist } from '@/context/WatchlistContext';
 function MoviesPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const {
-    watchlist,
-    toggleWatchlist,
-    toastMessage,
-  } = useWatchlist();
+  const { watchlist, toggleWatchlist, toastMessage } = useWatchlist();
 
   const [movieRows, setMovieRows] = useState<CategoryRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -35,7 +31,9 @@ function MoviesPageContent() {
     setQuery: setSearchQuery,
     results: searchResults,
     isSearching,
-  } = useDebouncedSearch<MediaItem>((q) => searchTmdb(q).then((res) => res.filter((i) => i.type === 'movie')));
+  } = useDebouncedSearch<MediaItem>((q) =>
+    searchTmdb(q).then((res) => res.filter((i) => i.type === 'movie')),
+  );
 
   useEffect(() => {
     let isMounted = true;
@@ -91,10 +89,7 @@ function MoviesPageContent() {
 
       {/* Featured Movie Animated Hero Carousel */}
       {!searchQuery && !isLoading && carouselMovies.length > 0 && (
-        <HeroCarousel
-          items={carouselMovies}
-          badgePrefix="Featured Movie"
-        />
+        <HeroCarousel items={carouselMovies} badgePrefix="Featured Movie" />
       )}
 
       {/* Line Divider (replaces genre strip) */}

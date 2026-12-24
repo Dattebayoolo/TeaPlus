@@ -10,26 +10,18 @@ import { Toast } from '@/components/Toast';
 import { useWatchlist } from '@/context/WatchlistContext';
 import { GenreBanner } from '@/components/GenreBanner';
 
-
-
 export default function GenrePage() {
   const params = useParams();
-  const router  = useRouter();
+  const router = useRouter();
   const slug =
-    typeof params?.id === 'string'
-      ? params.id
-      : Array.isArray(params?.id)
-        ? params.id[0]
-        : '';
+    typeof params?.id === 'string' ? params.id : Array.isArray(params?.id) ? params.id[0] : '';
 
   const { watchlist, toggleWatchlist, toastMessage } = useWatchlist();
 
-  const [data, setData]           = useState<GenrePageData | null>(null);
+  const [data, setData] = useState<GenrePageData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [notFound, setNotFound]   = useState(false);
+  const [notFound, setNotFound] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-
-
 
   useEffect(() => {
     if (!slug) return;
@@ -77,11 +69,7 @@ export default function GenrePage() {
             <p className="catalog-empty-copy">
               &ldquo;{slug}&rdquo; isn&apos;t a known category. Pick one from the ⊞ menu.
             </p>
-            <button
-              type="button"
-              className="home-empty-action"
-              onClick={() => router.push('/')}
-            >
+            <button type="button" className="home-empty-action" onClick={() => router.push('/')}>
               Back to Home
             </button>
           </div>

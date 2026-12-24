@@ -2,33 +2,21 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import {
-  ConnectedButtonGroup,
-  type ConnectedButtonItem,
-} from '@/components/m3/ConnectedButtonGroup';
 import { CheckIcon, PlusIcon, ChevronRightIcon } from '@/components/Icons';
 import { useWatchlist } from '@/context/WatchlistContext';
 
-type BillingCadence = 'monthly' | 'annual';
 type MembershipTier = 'standard' | 'vip';
 
 const MEMBERSHIP_STORAGE_KEY = 'teaplus_membership';
 const MEMBERSHIP_CHANGE_EVENT = 'teaplus-membership-change';
 
-const BILLING_OPTIONS: ConnectedButtonItem<BillingCadence>[] = [
-  { value: 'monthly', label: 'Monthly' },
-  { value: 'annual', label: 'Annual', badge: '-25%' },
-];
-
 const ROWS: Array<{ label: string; standard: boolean | string; member: boolean | string }> = [
   { label: 'Movies, TV Shows, and Anime', standard: true, member: true },
-  { label: 'Watchlist & resume progress', standard: true, member: true },
+  { label: 'Library & resume progress', standard: true, member: true },
   { label: 'Community extensions', standard: true, member: true },
-  { label: '33+ languages & RTL support', standard: true, member: true },
-  { label: 'Video quality', standard: '1080p HD', member: '4K HDR10+' },
-  { label: 'Audio', standard: 'Stereo / 5.1', member: 'Dolby Atmos' },
-  { label: 'Mirror failover & packet checks', standard: false, member: true },
-  { label: 'Custom repositories', standard: false, member: true },
+  { label: 'Language preferences', standard: true, member: true },
+  { label: 'Playback preferences', standard: true, member: true },
+  { label: 'Custom repositories', standard: true, member: true },
 ];
 
 const FAQS = [
@@ -45,18 +33,17 @@ const FAQS = [
   {
     id: 'where',
     q: 'Where can I watch?',
-    a: 'Tea+ runs in current desktop and mobile browsers. Open a title, press play, and keep subtitles and your watchlist in the same session.',
+    a: 'Tea+ runs in current desktop and mobile browsers. Open a title, press play, and keep subtitles and your library in the same session.',
   },
   {
     id: 'switch',
     q: 'Can I switch passes later?',
-    a: 'Yes. Switch between Standard and Member anytime from your profile menu—changes sync immediately.',
+    a: 'Yes. Open Subscription from your profile menu to switch between Standard and Member previews.',
   },
 ];
 
 export const PlansAndFaqSection: React.FC = () => {
   const { triggerToast } = useWatchlist();
-  const [cadence, setCadence] = useState<BillingCadence>('annual');
   const [activeTier, setActiveTier] = useState<MembershipTier>('standard');
   const [openFaq, setOpenFaq] = useState<string>(FAQS[0].id);
 
@@ -85,7 +72,7 @@ export const PlansAndFaqSection: React.FC = () => {
       // Ignore storage errors
     }
     window.dispatchEvent(new Event(MEMBERSHIP_CHANGE_EVENT));
-    triggerToast(tier === 'vip' ? 'Tea+ Member activated' : 'Switched to Standard Pass');
+    triggerToast(tier === 'vip' ? 'Member preview selected' : 'Standard preview selected');
   };
 
   const renderCell = (val: boolean | string) => {
@@ -110,15 +97,10 @@ export const PlansAndFaqSection: React.FC = () => {
             <h2 id="plans-heading" className="lp-section-title">
               Choose your pass
             </h2>
-            <p className="lp-section-lead">Both preview passes are free to try and switch anytime.</p>
+            <p className="lp-section-lead">
+              Both preview passes are free to try and switch anytime.
+            </p>
           </div>
-
-          <ConnectedButtonGroup
-            items={BILLING_OPTIONS}
-            value={cadence}
-            onChange={setCadence}
-            ariaLabel="Billing preview toggle"
-          />
 
           <div className="lp-table" role="table" aria-label="Pass comparison">
             <div className="lp-table-head" role="row">
@@ -141,12 +123,10 @@ export const PlansAndFaqSection: React.FC = () => {
                 </button>
               </div>
               <div className="lp-table-tier lp-table-tier-featured" role="columnheader">
-                <span className="lp-tier-badge">Best quality</span>
+                <span className="lp-tier-badge">Preview</span>
                 <span className="lp-tier-name">Member</span>
                 <span className="lp-tier-price">$0</span>
-                <span className="lp-tier-sub">
-                  Free access · <s>{cadence === 'annual' ? '$6.75' : '$9'}/mo</s>
-                </span>
+                <span className="lp-tier-sub">Free preview</span>
                 <button
                   type="button"
                   className="lp-btn-primary lp-tier-btn"

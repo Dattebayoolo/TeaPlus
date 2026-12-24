@@ -7,6 +7,7 @@ import type {
   FullMediaDetail,
 } from '@/types/media';
 import { DUPAHIYA_RECOMMENDATIONS } from '@/data/fallbackMedia';
+import { DEFAULT_LANGUAGE_CODE, findLanguage } from '@/data/languages';
 
 // TMDB API key is injected via NEXT_PUBLIC_TMDB_API_KEY or TMDB_API_KEY.
 const TMDB_API_KEY =
@@ -198,12 +199,23 @@ async function fetchTmdb(endpoint: string, params: Record<string, string> = {}) 
     );
   }
 
-  // Generate deterministic cache key
+  let locale = 'en-US';
+  if (typeof window !== 'undefined') {
+    try {
+      const code = window.localStorage.getItem('togglebox_language') || DEFAULT_LANGUAGE_CODE;
+      const language = findLanguage(code);
+      locale = language.code === 'EN' ? 'en-US' : language.locale;
+    } catch {
+      /* Use the default locale */
+    }
+  }
+
+  // Include the language so cached titles cannot cross language preferences.
   const paramKey = Object.entries(params)
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([k, v]) => `${k}=${v}`)
     .join('&');
-  const cacheKey = `${endpoint}?${paramKey}`;
+  const cacheKey = `${endpoint}?${paramKey}&locale=${locale}`;
 
   // 1. Return fresh in-memory cached data if available (instant 0ms response)
   const cached = TMDB_CACHE.get(cacheKey);
@@ -219,7 +231,7 @@ async function fetchTmdb(endpoint: string, params: Record<string, string> = {}) 
 
   const url = new URL(`${BASE_URL}${endpoint}`);
   url.searchParams.set('api_key', activeKey);
-  url.searchParams.set('language', 'en-US');
+  url.searchParams.set('language', locale);
   Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
 
   const fetchPromise = (async () => {
@@ -382,7 +394,11 @@ export async function getLiveStreamingRows(region: string = 'Pakistan'): Promise
         cardLayout: 'portrait',
         items: featuredItems.slice(0, 10).map((item, idx) => ({
           ...item,
-          badge: (idx === 0 ? 'TOP 10' : idx < 3 ? 'NEW THIS MONTH' : 'RECENTLY ADDED') as BadgeType,
+          badge: (idx === 0
+            ? 'TOP 10'
+            : idx < 3
+              ? 'NEW THIS MONTH'
+              : 'RECENTLY ADDED') as BadgeType,
         })),
       },
       {
@@ -694,14 +710,13 @@ export async function searchAnime(query: string): Promise<MediaItem[]> {
     const data = await fetchTmdb('/search/multi', { query });
     const all = (data.results || []).filter(
       (i: any) =>
-        (i.media_type === 'movie' || i.media_type === 'tv') &&
-        (i.backdrop_path || i.poster_path)
+        (i.media_type === 'movie' || i.media_type === 'tv') && (i.backdrop_path || i.poster_path),
     );
     const animeFiltered = all.filter(
       (i: any) =>
         (i.genre_ids || []).includes(16) ||
         i.original_language === 'ja' ||
-        (i.origin_country || []).includes('JP')
+        (i.origin_country || []).includes('JP'),
     );
     const results = animeFiltered.length > 0 ? animeFiltered : all;
     return results.slice(0, 18).map((i: any) => formatTmdbItem(i));
@@ -834,7 +849,8 @@ export function getFallbackStreamingRows(region: string = 'Pakistan'): CategoryR
       items: DUPAHIYA_RECOMMENDATIONS.map((item, idx) => ({
         ...item,
         rank: idx + 1,
-        badge: (idx === 0 ? 'TOP 10' : idx < 3 ? 'NEW THIS MONTH' : undefined) as BadgeType | undefined,
+        badge: (idx === 0 ? 'TOP 10' : idx < 3 ? 'NEW THIS MONTH' : undefined) as
+          BadgeType | undefined,
       })),
     },
     {
@@ -904,7 +920,7 @@ export async function getFullMediaDetails(id: string): Promise<FullMediaDetail> 
     const imdb = (data.vote_average ? data.vote_average.toFixed(1) : '7.5') + '/10';
     const backdropUrl = data.backdrop_path
       ? `https://image.tmdb.org/t/p/original${data.backdrop_path}`
-      : '/api/media/media_1791277209569.png';
+      : '/images/fallback-backdrop.svg';
     const posterUrl = data.poster_path
       ? `https://image.tmdb.org/t/p/w500${data.poster_path}`
       : 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=500&auto=format&fit=crop';
@@ -967,7 +983,7 @@ export async function getFullMediaDetails(id: string): Promise<FullMediaDetail> 
       isOriginal: false,
       isAnime:
         (data.genres || []).some(
-          (g: any) => g.id === 16 || g.name?.toLowerCase() === 'animation'
+          (g: any) => g.id === 16 || g.name?.toLowerCase() === 'animation',
         ) &&
         (data.original_language === 'ja' || (data.origin_country || []).includes('JP')),
       seasonsCount: data.number_of_seasons || 1,
@@ -983,19 +999,16 @@ export async function getFullMediaDetails(id: string): Promise<FullMediaDetail> 
 // ── Genre page ────────────────────────────────────────────────────────────────
 
 /** Maps the 9-dots genre slug → { label, movieGenreIds, tvGenreIds } */
-const GENRE_SLUG_MAP: Record<
-  string,
-  { label: string; movieIds: string; tvIds: string }
-> = {
-  action:      { label: 'Action',       movieIds: '28',        tvIds: '10759' },
-  comedy:      { label: 'Comedy',       movieIds: '35',        tvIds: '35'    },
-  crime:       { label: 'Crime',        movieIds: '80',        tvIds: '80'    },
-  drama:       { label: 'Drama',        movieIds: '18',        tvIds: '18'    },
-  scifi:       { label: 'Sci-Fi',       movieIds: '878',       tvIds: '10765' },
-  romance:     { label: 'Romance',      movieIds: '10749',     tvIds: '10749' },
-  horror:      { label: 'Horror',       movieIds: '27',        tvIds: '27'    },
-  family:      { label: 'Family',       movieIds: '10751',     tvIds: '10751' },
-  docs:        { label: 'Documentary',  movieIds: '99',        tvIds: '99'    },
+const GENRE_SLUG_MAP: Record<string, { label: string; movieIds: string; tvIds: string }> = {
+  action: { label: 'Action', movieIds: '28', tvIds: '10759' },
+  comedy: { label: 'Comedy', movieIds: '35', tvIds: '35' },
+  crime: { label: 'Crime', movieIds: '80', tvIds: '80' },
+  drama: { label: 'Drama', movieIds: '18', tvIds: '18' },
+  scifi: { label: 'Sci-Fi', movieIds: '878', tvIds: '10765' },
+  romance: { label: 'Romance', movieIds: '10749', tvIds: '10749' },
+  horror: { label: 'Horror', movieIds: '27', tvIds: '27' },
+  family: { label: 'Family', movieIds: '10751', tvIds: '10751' },
+  docs: { label: 'Documentary', movieIds: '99', tvIds: '99' },
 };
 
 export interface GenrePageData {
@@ -1068,8 +1081,8 @@ export async function getGenreResults(slug: string): Promise<GenrePageData | nul
 
     // Merge popular + top-rated, de-duplicate
     const mergeRows = (popular: MediaItem[], top: MediaItem[]): MediaItem[] => {
-      const s = new Set<string>(popular.map(i => i.id));
-      return [...popular, ...top.filter(i => !s.has(i.id))];
+      const s = new Set<string>(popular.map((i) => i.id));
+      return [...popular, ...top.filter((i) => !s.has(i.id))];
     };
 
     return {
@@ -1091,4 +1104,3 @@ export async function getGenreResults(slug: string): Promise<GenrePageData | nul
     return null;
   }
 }
-

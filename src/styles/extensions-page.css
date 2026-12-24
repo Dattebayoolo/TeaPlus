@@ -234,6 +234,55 @@
   }
 }
 
+.extensions-page.account-page { background: #080808; }
+.extensions-page .extensions-main {
+  width: min(1080px, calc(100% - 3rem));
+  padding: 5rem 0 6rem;
+}
+.extensions-nav button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .8rem;
+  padding: .7rem .9rem;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #bbb;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.extensions-nav button span:last-child {
+  color: #999;
+  font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+}
+.extensions-nav button:hover, .extensions-nav button.is-current {
+  background: #222;
+  color: #fff;
+}
+.extensions-content { min-width: 0; }
+.extensions-action-buttons { display: flex; flex-wrap: wrap; gap: .65rem; }
+.extensions-actions { margin-bottom: 1rem; }
+.extensions-page .extensions-primary:disabled { opacity: .45; cursor: default; }
+.extensions-page .extensions-cards-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: .8rem;
+}
+.extensions-page .extension-item-card, .extensions-page .extension-item-card.installed {
+  background: #121212;
+  border-color: #292929;
+  border-radius: 20px;
+}
+.extensions-page .filter-bar-inner { justify-content: flex-start; }
+.extensions-page .providers-search-input-wrap { border-radius: 10px; }
+.extensions-page .account-heading > p:last-child { color: #aaa; }
+@media (max-width: 700px) {
+  .extensions-page .extensions-main { width: calc(100% - 2rem); padding: 3rem 0 4rem; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .extensions-page .extension-item-card {
     transition: none;

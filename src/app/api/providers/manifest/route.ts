@@ -25,7 +25,7 @@ export async function GET(request: Request) {
         usingFallback: true,
         manifestError: message,
       },
-      { status: 200 }
+      { status: 200 },
     );
   }
 }

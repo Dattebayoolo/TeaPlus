@@ -5,13 +5,7 @@ import Link from 'next/link';
 import type { MediaItem } from '@/types/media';
 import { searchTmdb } from '@/services/tmdb';
 import { useWatchlist } from '@/context/WatchlistContext';
-import {
-  SearchIcon,
-  CloseIcon,
-  PlusIcon,
-  CheckIcon,
-  ThumbsUpIcon,
-} from './Icons';
+import { SearchIcon, CloseIcon, PlusIcon, CheckIcon, ThumbsUpIcon } from './Icons';
 import '@/styles/search-panel.css';
 
 interface SearchModalProps {
@@ -215,8 +209,8 @@ export function SearchModal({
                       className="search-result-action"
                       aria-label={
                         isInWatchlist(item.id)
-                          ? `Remove ${item.title} from watchlist`
-                          : `Save ${item.title} to watchlist`
+                          ? `Remove ${item.title} from library`
+                          : `Save ${item.title} to library`
                       }
                       aria-pressed={isInWatchlist(item.id)}
                       onClick={() => toggleWatchlist(item)}

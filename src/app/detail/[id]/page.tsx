@@ -30,12 +30,7 @@ export default function DetailPage({ params }: { params: Promise<{ id: string }>
   const mediaId = resolvedParams.id;
   const router = useRouter();
 
-  const {
-    watchlist,
-    toggleWatchlist,
-    toastMessage,
-    triggerToast,
-  } = useWatchlist();
+  const { watchlist, toggleWatchlist, toastMessage, triggerToast } = useWatchlist();
 
   const [detail, setDetail] = useState<FullMediaDetail | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -175,11 +170,7 @@ export default function DetailPage({ params }: { params: Promise<{ id: string }>
           </div>
         ) : (
           <div className="detail-backdrop-wrapper">
-            <img
-              src={detail.backdropUrl}
-              alt={detail.title}
-              className="detail-backdrop-img"
-            />
+            <img src={detail.backdropUrl} alt={detail.title} className="detail-backdrop-img" />
             <div className="detail-backdrop-gradient" />
           </div>
         )}
@@ -244,9 +235,9 @@ export default function DetailPage({ params }: { params: Promise<{ id: string }>
                     type: detail.type,
                   });
                 }}
-                title={isInList ? 'In Watchlist' : 'Add to Watchlist'}
+                title={isInList ? 'In Library' : 'Add to Library'}
                 type="button"
-                aria-label="Watchlist"
+                aria-label="Toggle Library"
               >
                 {isInList ? <CheckIcon size={18} /> : <PlusIcon size={18} />}
               </button>
@@ -330,9 +321,7 @@ export default function DetailPage({ params }: { params: Promise<{ id: string }>
               </div>
 
               {/* 3-line synopsis */}
-              <p className="detail-synopsis-snippet">
-                {detail.synopsis}
-              </p>
+              <p className="detail-synopsis-snippet">{detail.synopsis}</p>
 
               {/* Genres, year, seasons */}
               <div className="detail-tags-row">
@@ -348,9 +337,7 @@ export default function DetailPage({ params }: { params: Promise<{ id: string }>
             <div className="detail-meta-right">
               <div className="detail-cast-preview">
                 <span className="cast-lead">Cast: </span>
-                <span className="cast-names">
-                  {detail.cast.slice(0, 3).join(', ')}
-                </span>
+                <span className="cast-names">{detail.cast.slice(0, 3).join(', ')}</span>
               </div>
 
               <div className="detail-tech-badges">
@@ -437,9 +424,7 @@ export default function DetailPage({ params }: { params: Promise<{ id: string }>
 
           <div className="detail-subnav-right">
             {detail.type === 'tv' && (
-              <span className="episodes-count-label">
-                {episodesList.length} episodes
-              </span>
+              <span className="episodes-count-label">{episodesList.length} episodes</span>
             )}
           </div>
         </div>
@@ -538,9 +523,7 @@ export default function DetailPage({ params }: { params: Promise<{ id: string }>
             {/* Left Column: Full Details & Credits */}
             <div className="comprehensive-left-col">
               <h2 className="comp-title">{detail.title}</h2>
-              <div className="comp-genres-line">
-                {detail.genres.join(' • ')}
-              </div>
+              <div className="comp-genres-line">{detail.genres.join(' • ')}</div>
               <div className="comp-specs-line">
                 <span>{detail.year}</span>
                 <span>{detail.duration}</span>
@@ -549,9 +532,7 @@ export default function DetailPage({ params }: { params: Promise<{ id: string }>
               </div>
 
               <p className="comp-synopsis-full">
-                {showFullSynopsis
-                  ? detail.synopsis
-                  : detail.synopsis}
+                {showFullSynopsis ? detail.synopsis : detail.synopsis}
               </p>
               <button
                 className="comp-more-btn"
@@ -603,9 +584,7 @@ export default function DetailPage({ params }: { params: Promise<{ id: string }>
                   <span className="comp-tag-pill">5.1</span>
                   <span className="comp-tag-pill">AD</span>
                 </div>
-                <p className="comp-card-text">
-                  {detail.audioLanguages.join(', ')}
-                </p>
+                <p className="comp-card-text">{detail.audioLanguages.join(', ')}</p>
               </div>
 
               {/* Card 3: Subtitles */}
@@ -614,9 +593,7 @@ export default function DetailPage({ params }: { params: Promise<{ id: string }>
                 <div className="comp-sub-badge">
                   <span className="comp-tag-pill">CC</span>
                 </div>
-                <p className="comp-card-text">
-                  {detail.subtitles.join(', ')}
-                </p>
+                <p className="comp-card-text">{detail.subtitles.join(', ')}</p>
               </div>
             </div>
           </div>

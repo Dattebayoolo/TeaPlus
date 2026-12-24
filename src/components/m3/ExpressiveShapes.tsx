@@ -67,9 +67,7 @@ function buildPolarCurvePath(
     if (i === 0) {
       segments.push(`M ${pt(x0, y0, scale)}`);
     }
-    segments.push(
-      `C ${pt(cp1x, cp1y, scale)} ${pt(cp2x, cp2y, scale)} ${pt(x1, y1, scale)}`,
-    );
+    segments.push(`C ${pt(cp1x, cp1y, scale)} ${pt(cp2x, cp2y, scale)} ${pt(x1, y1, scale)}`);
   }
 
   segments.push('Z');
@@ -110,9 +108,7 @@ function buildStarburstPath(points: number, rOuter: number, rInner: number, scal
     if (i === 0) {
       segments.push(`M ${pt(startX, startY, scale)}`);
     }
-    segments.push(
-      `C ${pt(cp1x, cp1y, scale)} ${pt(cp2x, cp2y, scale)} ${pt(endX, endY, scale)}`,
-    );
+    segments.push(`C ${pt(cp1x, cp1y, scale)} ${pt(cp2x, cp2y, scale)} ${pt(endX, endY, scale)}`);
   }
 
   segments.push('Z');
@@ -140,9 +136,7 @@ function buildFlowerPath(petals: number, rValley: number, rControl: number, scal
     if (i === 0) {
       segments.push(`M ${pt(x0, y0, scale)}`);
     }
-    segments.push(
-      `C ${pt(cp1x, cp1y, scale)} ${pt(cp2x, cp2y, scale)} ${pt(x1, y1, scale)}`,
-    );
+    segments.push(`C ${pt(cp1x, cp1y, scale)} ${pt(cp2x, cp2y, scale)} ${pt(x1, y1, scale)}`);
   }
 
   segments.push('Z');
@@ -464,12 +458,7 @@ export const WavyProgressIndicator: React.FC<WavyProgressIndicatorProps> = ({
             <stop offset="100%" stopColor="var(--accent, #00a8e1)" stopOpacity="0" />
           </radialGradient>
 
-          <pattern
-            id={wavePatternId}
-            width="24"
-            height="16"
-            patternUnits="userSpaceOnUse"
-          >
+          <pattern id={wavePatternId} width="24" height="16" patternUnits="userSpaceOnUse">
             {active ? (
               <animateTransform
                 attributeName="patternTransform"
@@ -510,12 +499,7 @@ export const WavyProgressIndicator: React.FC<WavyProgressIndicatorProps> = ({
 
         {/* Glowing endpoint indicator */}
         <g>
-          <circle
-            cx={`${clamped}%`}
-            cy="8"
-            r="7"
-            fill={`url(#${dotGlowId})`}
-          />
+          <circle cx={`${clamped}%`} cy="8" r="7" fill={`url(#${dotGlowId})`} />
           <circle
             cx={`${clamped}%`}
             cy="8"

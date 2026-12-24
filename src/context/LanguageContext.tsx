@@ -32,7 +32,10 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const exact = LANGUAGES.find((lang) => lang.locale.toLowerCase() === browserLocale);
         const base = browserLocale.split('-')[0];
         const partial = exact ?? LANGUAGES.find((lang) => lang.locale.toLowerCase() === base);
-        if (partial) setCode(partial.code);
+        if (partial) {
+          setCode(partial.code);
+          localStorage.setItem(STORAGE_KEY, partial.code);
+        }
       }
     } catch {
       // Ignore storage / navigator errors and keep the default.
@@ -43,6 +46,22 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   useEffect(() => {
     document.documentElement.lang = findLanguage(code).locale;
   }, [code]);
+
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.key !== STORAGE_KEY && event.key !== null) return;
+      try {
+        const stored = localStorage.getItem(STORAGE_KEY);
+        setCode(
+          stored && LANGUAGES.some((lang) => lang.code === stored) ? stored : DEFAULT_LANGUAGE_CODE,
+        );
+      } catch {
+        /* Keep the current language */
+      }
+    };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, []);
 
   const setLanguage = useCallback((next: string) => {
     if (!LANGUAGES.some((lang) => lang.code === next)) return;

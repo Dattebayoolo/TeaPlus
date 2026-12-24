@@ -23,7 +23,12 @@ export const LANGUAGES: Language[] = [
   { code: 'DE', locale: 'de', native: 'Deutsch', english: 'German' },
   { code: 'EN', locale: 'en', native: 'English', english: 'English' },
   { code: 'ES', locale: 'es', native: 'Español', english: 'Spanish' },
-  { code: 'ES-419', locale: 'es-419', native: 'Español Latinoamérica', english: 'Spanish (Latin America)' },
+  {
+    code: 'ES-419',
+    locale: 'es-419',
+    native: 'Español Latinoamérica',
+    english: 'Spanish (Latin America)',
+  },
   { code: 'FR', locale: 'fr', native: 'Français', english: 'French' },
   { code: 'IT', locale: 'it', native: 'Italiano', english: 'Italian' },
   { code: 'HU', locale: 'hu', native: 'Magyar', english: 'Hungarian' },
@@ -31,7 +36,12 @@ export const LANGUAGES: Language[] = [
   { code: 'NB', locale: 'nb', native: 'Norsk', english: 'Norwegian' },
   { code: 'PL', locale: 'pl', native: 'Polski', english: 'Polish' },
   { code: 'PT-BR', locale: 'pt-BR', native: 'Português (Brasil)', english: 'Portuguese (Brazil)' },
-  { code: 'PT-PT', locale: 'pt-PT', native: 'Português (Portugal)', english: 'Portuguese (Portugal)' },
+  {
+    code: 'PT-PT',
+    locale: 'pt-PT',
+    native: 'Português (Portugal)',
+    english: 'Portuguese (Portugal)',
+  },
   { code: 'RO', locale: 'ro', native: 'Română', english: 'Romanian' },
   { code: 'FI', locale: 'fi', native: 'Suomi', english: 'Finnish' },
   { code: 'SV', locale: 'sv', native: 'Svenska', english: 'Swedish' },
@@ -56,5 +66,5 @@ export const DEFAULT_LANGUAGE_CODE = 'EN';
 
 /** Resolves a code to its catalog entry, falling back to English. */
 export const findLanguage = (code: string): Language =>
-  LANGUAGES.find((lang) => lang.code === code) ?? LANGUAGES.find((lang) => lang.code === DEFAULT_LANGUAGE_CODE)!;
-
+  LANGUAGES.find((lang) => lang.code === code) ??
+  LANGUAGES.find((lang) => lang.code === DEFAULT_LANGUAGE_CODE)!;

@@ -38,7 +38,7 @@ const MediaRowInner: React.FC<MediaRowProps> = ({
       const calculatedPages = Math.max(1, Math.ceil(scrollWidth / clientWidth));
       const activeIdx = Math.min(
         calculatedPages - 1,
-        Math.max(0, Math.round((scrollLeft / maxScroll) * (calculatedPages - 1)))
+        Math.max(0, Math.round((scrollLeft / maxScroll) * (calculatedPages - 1))),
       );
       setTotalPages(calculatedPages);
       setCurrentPage(activeIdx);

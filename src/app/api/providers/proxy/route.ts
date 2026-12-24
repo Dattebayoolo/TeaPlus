@@ -32,10 +32,10 @@ export async function GET(request: Request) {
         try {
           const urlObj = new URL(currentTargetUrl, requestOrigin);
           const nestedUrl = urlObj.searchParams.get('url');
-          
+
           // Check for duplicated headers in nested query too
           const nestedHeaders = urlObj.searchParams.getAll('headers');
-          
+
           if (nestedUrl && nestedUrl !== currentTargetUrl) {
             currentTargetUrl = nestedUrl;
             if (nestedHeaders.length > 0) {
@@ -81,7 +81,7 @@ export async function GET(request: Request) {
         for (const [key, value] of Object.entries(extraHeaders)) {
           const lowerKey = key.toLowerCase();
           // Find if we already have this header (case-insensitive) and replace it
-          const existingKey = Object.keys(parsedHeaders).find(k => k.toLowerCase() === lowerKey);
+          const existingKey = Object.keys(parsedHeaders).find((k) => k.toLowerCase() === lowerKey);
           if (existingKey) {
             delete parsedHeaders[existingKey];
           }
@@ -147,7 +147,7 @@ export async function GET(request: Request) {
               const fullUrl = new URL(uri, baseUrl).toString();
               if (fullUrl.includes('/api/providers/proxy')) return match;
               return `URI="/api/providers/proxy?url=${encodeURIComponent(
-                fullUrl
+                fullUrl,
               )}&headers=${encodeURIComponent(JSON.stringify(parsedHeaders))}"`;
             });
           }
@@ -155,9 +155,9 @@ export async function GET(request: Request) {
           // Resolve relative or absolute URL for segments
           const fullUrl = new URL(trimmed, baseUrl).toString();
           if (fullUrl.includes('/api/providers/proxy')) return line;
-          
+
           return `/api/providers/proxy?url=${encodeURIComponent(fullUrl)}&headers=${encodeURIComponent(
-            JSON.stringify(parsedHeaders)
+            JSON.stringify(parsedHeaders),
           )}`;
         })
         .join('\n');
@@ -200,7 +200,7 @@ export async function GET(request: Request) {
 async function isM3U8Content(res: Response): Promise<boolean> {
   const contentType = (res.headers.get('content-type') || '').toLowerCase();
   const url = res.url.toLowerCase();
-  
+
   if (
     contentType.includes('application/vnd.apple.mpegurl') ||
     contentType.includes('application/x-mpegurl') ||

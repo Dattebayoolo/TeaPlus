@@ -6,6 +6,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { getFullMediaDetails } from '@/services/tmdb';
 import type { FullMediaDetail } from '@/types/media';
 import { useProviders } from '@/context/ProviderContext';
+import { useProfile } from '@/context/ProfileContext';
+import { useWatchlist } from '@/context/WatchlistContext';
 import type { ProviderVideoSource } from '@/types/provider';
 import {
   verifyStreamPackets,
@@ -47,7 +49,9 @@ function isMatroskaSource(value: string) {
       const decoded = decodeURIComponent(value);
       if (decoded === value) break;
       value = decoded;
-    } catch { break; }
+    } catch {
+      break;
+    }
   }
   return false;
 }
@@ -83,6 +87,10 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
   const episodeParam = searchParams.get('episode');
 
   const { installedProviders, resolveProviderStream, resolveAllProviders } = useProviders();
+  const { profile } = useProfile();
+  const { playbackPositions, savePlaybackPosition } = useWatchlist();
+  const resumedKeyRef = useRef('');
+  const lastSaveRef = useRef(0);
 
   // Active enabled extensions from the extensions page
   const enabledExtensions = useMemo(
@@ -128,10 +136,15 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'manual'>('idle');
   const [playbackAttempt, setPlaybackAttempt] = useState(0);
   const [transcodeRequested, setTranscodeRequested] = useState(false);
-  const isTranscoding = !!selectedSource && selectedSource.container !== 'iframe' &&
+  const isTranscoding =
+    !!selectedSource &&
+    selectedSource.container !== 'iframe' &&
     (transcodeRequested || isMatroskaSource(selectedSource.url));
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [transcodeStart, setTranscodeStart] = useState(0);
+  const [transcodeDuration, setTranscodeDuration] = useState(0);
+  const [scrubTime, setScrubTime] = useState<number | null>(null);
   const [volume, setVolume] = useState(1);
   const [isMuted, setIsMuted] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -140,6 +153,16 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
   const [showSubtitlesMenu, setShowSubtitlesMenu] = useState(false);
   const [showEpisodesDrawer, setShowEpisodesDrawer] = useState(false);
   const [selectedSubLang, setSelectedSubLang] = useState<string>('off');
+  useEffect(() => {
+    const preferred = profile.subtitleDefault;
+    const track =
+      preferred === 'off'
+        ? undefined
+        : selectedSource?.subtitles?.find(
+            (sub) => sub.lang.toLowerCase().split(/[-_]/)[0] === preferred,
+          );
+    setSelectedSubLang(track?.lang || 'off');
+  }, [selectedSource, profile.subtitleDefault]);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   // Tracks the mounted <video> element as state so the stream-attach effect
@@ -148,6 +171,13 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
   // the source alone ran it while videoRef.current was still null and returned
   // early — the stream was never attached, leaving a black player stuck at 0:00.
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
+  useEffect(() => {
+    if (!videoEl) return;
+    videoEl.volume = profile.defaultVolume;
+    videoEl.muted = profile.defaultVolume === 0;
+    setVolume(profile.defaultVolume);
+    setIsMuted(videoEl.muted);
+  }, [videoEl, profile.defaultVolume]);
   const attachVideoEl = useCallback((el: HTMLVideoElement | null) => {
     videoRef.current = el;
     setVideoEl(el);
@@ -441,7 +471,13 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
   }, [selectedSource]);
 
   useEffect(() => {
-    if (!selectedSource || selectedSource.container === 'iframe' || !isPreBuffering || playbackError) return;
+    if (
+      !selectedSource ||
+      selectedSource.container === 'iframe' ||
+      !isPreBuffering ||
+      playbackError
+    )
+      return;
     const timeout = window.setTimeout(() => {
       setPlaybackError(true);
       setIsPreBuffering(false);
@@ -465,6 +501,31 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
     }
   };
 
+  useEffect(() => {
+    resumedKeyRef.current = '';
+    lastSaveRef.current = 0;
+    setTranscodeStart(0);
+    setTranscodeDuration(0);
+    setCurrentTime(0);
+    setDuration(0);
+  }, [mediaId, selectedSeason, selectedEpisode, selectedSource, isTranscoding]);
+
+  useEffect(() => {
+    if (!isTranscoding || !selectedSource) return;
+    const controller = new AbortController();
+    const url = new URL(selectedSource.url, window.location.href).href;
+    fetch(`/api/transcode/info?url=${encodeURIComponent(url)}`, { signal: controller.signal })
+      .then((response) => response.json())
+      .then((data: { duration?: number | null }) => {
+        if (typeof data.duration === 'number' && data.duration > 0) {
+          setTranscodeDuration(data.duration);
+          setDuration(data.duration);
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [isTranscoding, selectedSource]);
+
   // 5. Attach video stream via HLS
   // Depends on `videoEl` (the mounted element) as well as the source, so it
   // runs again once the player mounts after the loading screen is dismissed.
@@ -481,7 +542,7 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
     if (!video) return;
 
     const playbackUrl = isTranscoding
-      ? `/api/transcode?url=${encodeURIComponent(new URL(selectedSource.url, window.location.href).href)}`
+      ? `/api/transcode?url=${encodeURIComponent(new URL(selectedSource.url, window.location.href).href)}&start=${transcodeStart}`
       : selectedSource.url;
 
     if (!isTranscoding && selectedSource.url.includes('.m3u8')) {
@@ -518,7 +579,7 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
         hlsRef.current = null;
       }
     };
-  }, [selectedSource, videoEl, playbackAttempt, isTranscoding]);
+  }, [selectedSource, videoEl, playbackAttempt, isTranscoding, transcodeStart]);
 
   // Subtitle track selection synchronization
   useEffect(() => {
@@ -535,7 +596,7 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
         track.mode = 'disabled';
       }
     }
-  }, [selectedSubLang]);
+  }, [selectedSubLang, videoEl, selectedSource]);
 
   // 6. Ambient Controls Auto-Hiding
   const triggerActivity = () => {
@@ -558,34 +619,6 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
     }
   }, [isPlaying, showExtensionsMenu, showSubtitlesMenu, showEpisodesDrawer]);
 
-  // 7. Keyboard shortcuts
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (showEpisodesDrawer) setShowEpisodesDrawer(false);
-        else if (showExtensionsMenu) setShowExtensionsMenu(false);
-        else if (showSubtitlesMenu) setShowSubtitlesMenu(false);
-        else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-      } else if (e.code === 'Space') {
-        e.preventDefault();
-        togglePlay();
-      } else if (e.key === 'ArrowLeft') {
-        e.preventDefault();
-        skipTime(-10);
-      } else if (e.key === 'ArrowRight') {
-        e.preventDefault();
-        skipTime(10);
-      } else if (e.key.toLowerCase() === 'm') {
-        toggleMute();
-      } else if (e.key.toLowerCase() === 'f') {
-        toggleFullscreen();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isPlaying, isMuted, showEpisodesDrawer, showExtensionsMenu, showSubtitlesMenu]);
-
   const togglePlay = () => {
     const video = videoRef.current;
     if (!video) return;
@@ -598,26 +631,78 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
     }
   };
 
-  const skipTime = (seconds: number) => {
+  const seekTo = (time: number) => {
     const video = videoRef.current;
     if (!video) return;
-    video.currentTime = Math.max(0, Math.min(video.currentTime + seconds, video.duration || 0));
-    setCurrentTime(video.currentTime);
+    const limit = Number.isFinite(duration) && duration > 0 ? duration : 0;
+    if (!limit) return;
+    const target = Math.max(0, Math.min(time, Math.max(0, limit - 0.1)));
+    if (isTranscoding) setTranscodeStart(target);
+    else video.currentTime = target;
+    setCurrentTime(target);
+  };
+
+  const skipTime = (seconds: number) => seekTo(currentTime + seconds);
+
+  const savePosition = (finished = false) => {
+    const video = videoRef.current;
+    if (!video) return;
+    const length = isTranscoding ? transcodeDuration : video.duration;
+    const time = finished ? length : (isTranscoding ? transcodeStart : 0) + video.currentTime;
+    if (!Number.isFinite(length) || length <= 0 || !Number.isFinite(time)) return;
+    const now = Date.now();
+    if (!finished && now - lastSaveRef.current < 5000) return;
+    lastSaveRef.current = now;
+    savePlaybackPosition(mediaId, {
+      time,
+      duration: length,
+      season: selectedSeason,
+      episode: selectedEpisode,
+    });
+  };
+
+  const handleLoadedMetadata = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (!isTranscoding && Number.isFinite(video.duration)) setDuration(video.duration);
+    const key = `${mediaId}:${selectedSeason}:${selectedEpisode}`;
+    if (resumedKeyRef.current === key) return;
+    resumedKeyRef.current = key;
+    const saved = playbackPositions[mediaId];
+    if (
+      !saved ||
+      saved.season !== selectedSeason ||
+      saved.episode !== selectedEpisode ||
+      saved.time < 5 ||
+      saved.time >= saved.duration * 0.95
+    )
+      return;
+    if (isTranscoding) {
+      setTranscodeStart(saved.time);
+    } else if (Number.isFinite(video.duration) && saved.time < video.duration) {
+      video.currentTime = saved.time;
+    }
+    setCurrentTime(saved.time);
   };
 
   const handleTimeUpdate = () => {
     const video = videoRef.current;
     if (!video) return;
-    setCurrentTime(video.currentTime);
-    if (!isNaN(video.duration)) setDuration(video.duration);
+    setCurrentTime((isTranscoding ? transcodeStart : 0) + video.currentTime);
+    if (!isTranscoding && Number.isFinite(video.duration)) setDuration(video.duration);
+    if (video.currentTime > 0) savePosition();
   };
 
   const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
     const time = parseFloat(e.target.value);
-    const video = videoRef.current;
-    if (video) {
-      video.currentTime = time;
-      setCurrentTime(time);
+    if (isTranscoding) setScrubTime(time);
+    else seekTo(time);
+  };
+
+  const commitScrub = () => {
+    if (scrubTime !== null) {
+      seekTo(scrubTime);
+      setScrubTime(null);
     }
   };
 
@@ -651,6 +736,39 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
       setIsFullscreen(false);
     }
   };
+
+  // Keyboard shortcuts use the current playback state.
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.target instanceof HTMLElement &&
+        e.target.closest('input, select, textarea, button, [contenteditable]')
+      )
+        return;
+      if (e.key === 'Escape') {
+        if (showEpisodesDrawer) setShowEpisodesDrawer(false);
+        else if (showExtensionsMenu) setShowExtensionsMenu(false);
+        else if (showSubtitlesMenu) setShowSubtitlesMenu(false);
+        else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      } else if (e.code === 'Space') {
+        e.preventDefault();
+        togglePlay();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        skipTime(-10);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        skipTime(10);
+      } else if (e.key.toLowerCase() === 'm') {
+        toggleMute();
+      } else if (e.key.toLowerCase() === 'f') {
+        toggleFullscreen();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  });
 
   const formatSeconds = (sec: number) => {
     if (!sec || isNaN(sec)) return '0:00';
@@ -726,9 +844,15 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
                   setIsPreBuffering(false);
                 }}
                 onTimeUpdate={handleTimeUpdate}
+                onLoadedMetadata={handleLoadedMetadata}
                 onEnded={() => {
                   setIsPlaying(false);
-                  if (detail.type === 'tv' && selectedEpisode < episodesList.length) {
+                  savePosition(true);
+                  if (
+                    profile.autoplayNext &&
+                    detail.type === 'tv' &&
+                    selectedEpisode < episodesList.length
+                  ) {
                     setSelectedEpisode(selectedEpisode + 1);
                   }
                 }}
@@ -747,30 +871,52 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
                 ))}
               </video>
               {playbackError ? (
-                <div className="watch-playback-error" role="alert" onClick={(e) => e.stopPropagation()}>
+                <div
+                  className="watch-playback-error"
+                  role="alert"
+                  onClick={(e) => e.stopPropagation()}
+                >
                   <div>
                     <h2>Playback unavailable</h2>
-                    <p>{isTranscoding
-                      ? 'Conversion could not start. Make sure FFmpeg is installed on the server and the source is still available.'
-                      : 'This source could not be played in your browser. Try converting it to a browser-compatible format.'}</p>
+                    <p>
+                      {isTranscoding
+                        ? 'Conversion could not start. Make sure FFmpeg is installed on the server and the source is still available.'
+                        : 'This source could not be played in your browser. Try converting it to a browser-compatible format.'}
+                    </p>
                     <div className="watch-playback-error-actions">
-                      <button type="button" onClick={() => setPlaybackAttempt((attempt) => attempt + 1)}>Retry</button>
-                      {!isTranscoding && <button type="button" onClick={() => setTranscodeRequested(true)}>Transcode for browser</button>}
+                      <button
+                        type="button"
+                        onClick={() => setPlaybackAttempt((attempt) => attempt + 1)}
+                      >
+                        Retry
+                      </button>
+                      {!isTranscoding && (
+                        <button type="button" onClick={() => setTranscodeRequested(true)}>
+                          Transcode for browser
+                        </button>
+                      )}
                       <button type="button" onClick={copyPlaybackUrl}>
                         {copyStatus === 'copied' ? 'Link copied' : 'Copy link for VLC'}
                       </button>
                     </div>
                     {copyStatus === 'manual' && (
-                      <input aria-label="Playback link" readOnly value={new URL(selectedSource.url, window.location.href).href} onFocus={(e) => e.currentTarget.select()} />
+                      <input
+                        aria-label="Playback link"
+                        readOnly
+                        value={new URL(selectedSource.url, window.location.href).href}
+                        onFocus={(e) => e.currentTarget.select()}
+                      />
                     )}
                   </div>
                 </div>
-              ) : isPreBuffering && (
-                <WatchLoadingScreen
-                  title={detail.title}
-                  stage="buffering"
-                  onBack={() => router.back()}
-                />
+              ) : (
+                isPreBuffering && (
+                  <WatchLoadingScreen
+                    title={detail.title}
+                    stage="buffering"
+                    onBack={() => router.back()}
+                  />
+                )
               )}
             </>
           )
@@ -1010,8 +1156,12 @@ export default function WatchPlayerPage({ params }: { params: Promise<{ id: stri
             type="range"
             min={0}
             max={duration || 100}
-            value={currentTime}
+            value={scrubTime ?? currentTime}
             onChange={handleSeek}
+            onPointerUp={commitScrub}
+            onKeyUp={commitScrub}
+            onBlur={commitScrub}
+            aria-label="Seek playback"
             className="watch-timeline-slider"
           />
         </div>

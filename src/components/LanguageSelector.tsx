@@ -36,7 +36,12 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
 
   const openMenu = useCallback(() => {
     setIsOpen(true);
-    setActiveIndex(Math.max(0, languages.findIndex((lang) => lang.code === language.code)));
+    setActiveIndex(
+      Math.max(
+        0,
+        languages.findIndex((lang) => lang.code === language.code),
+      ),
+    );
   }, [language.code, languages]);
 
   // Dismiss on outside click and Escape, matching the other navbar dropdowns.

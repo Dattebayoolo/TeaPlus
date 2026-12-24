@@ -10,25 +10,58 @@ export async function GET(request: Request) {
   try {
     if (!input) throw new Error('Missing source');
     source = new URL(input);
-    if (source.protocol !== 'https:' && source.protocol !== 'http:') throw new Error('Invalid source');
+    if (source.protocol !== 'https:' && source.protocol !== 'http:')
+      throw new Error('Invalid source');
   } catch {
     return Response.json({ error: 'A valid HTTP media URL is required.' }, { status: 400 });
   }
 
-  const ffmpeg = spawn(process.env.FFMPEG_PATH || 'ffmpeg', [
-    '-hide_banner', '-loglevel', 'error', '-nostdin',
-    '-i', source.href,
-    '-map', '0:v:0', '-map', '0:a:0?', '-sn',
-    '-vf', 'scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p',
-    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23',
-    '-c:a', 'aac', '-ac', '2', '-b:a', '192k',
-    '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
-    '-f', 'mp4', 'pipe:1',
-  ], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const requestedStart = Number(new URL(request.url).searchParams.get('start') || 0);
+  const start = Number.isFinite(requestedStart) && requestedStart > 0 ? requestedStart : 0;
+
+  const ffmpeg = spawn(
+    process.env.FFMPEG_PATH || 'ffmpeg',
+    [
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-nostdin',
+      ...(start ? ['-ss', String(start)] : []),
+      '-i',
+      source.href,
+      '-map',
+      '0:v:0',
+      '-map',
+      '0:a:0?',
+      '-sn',
+      '-vf',
+      'scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p',
+      '-c:v',
+      'libx264',
+      '-preset',
+      'veryfast',
+      '-crf',
+      '23',
+      '-c:a',
+      'aac',
+      '-ac',
+      '2',
+      '-b:a',
+      '192k',
+      '-movflags',
+      'frag_keyframe+empty_moov+default_base_moof',
+      '-f',
+      'mp4',
+      'pipe:1',
+    ],
+    { stdio: ['ignore', 'pipe', 'pipe'] },
+  );
 
   // Consume diagnostic output while the encoder runs.
   ffmpeg.stderr.resume();
-  const stop = () => { ffmpeg.kill(); };
+  const stop = () => {
+    ffmpeg.kill();
+  };
   request.signal.addEventListener('abort', stop, { once: true });
   ffmpeg.once('close', () => request.signal.removeEventListener('abort', stop));
   const failure = new Promise<never>((_, reject) => {
@@ -46,7 +79,9 @@ export async function GET(request: Request) {
     ]);
     if (first.done) throw new Error('Encoder produced no output');
     const body = new ReadableStream<Uint8Array>({
-      start(controller) { controller.enqueue(first.value); },
+      start(controller) {
+        controller.enqueue(first.value);
+      },
       async pull(controller) {
         try {
           const chunk = await chunks.next();
@@ -57,7 +92,9 @@ export async function GET(request: Request) {
           controller.error(error);
         }
       },
-      cancel() { stop(); },
+      cancel() {
+        stop();
+      },
     });
     return new Response(body, {
       headers: { 'Content-Type': 'video/mp4', 'Cache-Control': 'no-store' },
@@ -65,9 +102,14 @@ export async function GET(request: Request) {
   } catch (error) {
     stop();
     const missing = (error as NodeJS.ErrnoException)?.code === 'ENOENT';
-    return Response.json({
-      error: missing ? 'FFmpeg is not installed or FFMPEG_PATH is incorrect.' : 'Could not start transcoding this source.',
-    }, { status: missing ? 503 : 502 });
+    return Response.json(
+      {
+        error: missing
+          ? 'FFmpeg is not installed or FFMPEG_PATH is incorrect.'
+          : 'Could not start transcoding this source.',
+      },
+      { status: missing ? 503 : 502 },
+    );
   } finally {
     if (timer) clearTimeout(timer);
   }

@@ -73,7 +73,12 @@ export const ExpressiveSplitButton: React.FC<ExpressiveSplitButtonProps> = ({
   };
 
   const handleMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') {
+    if (
+      event.key !== 'ArrowDown' &&
+      event.key !== 'ArrowUp' &&
+      event.key !== 'Home' &&
+      event.key !== 'End'
+    ) {
       return;
     }
     const items = menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]');
@@ -87,7 +92,8 @@ export const ExpressiveSplitButton: React.FC<ExpressiveSplitButtonProps> = ({
     if (event.key === 'ArrowDown') {
       nextIndex = currentIndex >= 0 ? (currentIndex + 1) % list.length : 0;
     } else if (event.key === 'ArrowUp') {
-      nextIndex = currentIndex >= 0 ? (currentIndex - 1 + list.length) % list.length : list.length - 1;
+      nextIndex =
+        currentIndex >= 0 ? (currentIndex - 1 + list.length) % list.length : list.length - 1;
     } else if (event.key === 'End') {
       nextIndex = list.length - 1;
     }

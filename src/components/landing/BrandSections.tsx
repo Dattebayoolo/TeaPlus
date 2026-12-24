@@ -18,7 +18,7 @@ const PILLARS = [
   {
     index: '03',
     title: 'Player',
-    body: 'Adaptive playback, subtitles, and a watchlist that stays in this browser.',
+    body: 'Adaptive playback, subtitles, and a library that stays in this browser.',
   },
   {
     index: '04',

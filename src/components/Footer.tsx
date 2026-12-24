@@ -58,7 +58,7 @@ export const Footer: React.FC<FooterProps> = ({ onSeeMore }) => {
                 <Link href="/tv">TV Shows</Link>
               </li>
               <li>
-                <Link href="/mystuff">My Stuff (Watchlist)</Link>
+                <Link href="/library">Library</Link>
               </li>
               <li>
                 <Link href="/browse#top-10">Top 10 Today</Link>
@@ -112,7 +112,7 @@ export const Footer: React.FC<FooterProps> = ({ onSeeMore }) => {
             <h4 className="footer-col-title">Help & Support</h4>
             <ul className="footer-nav-list">
               <li>
-                <Link href="/#plans">Account & Billing</Link>
+                <Link href="/subscription">Account & Billing</Link>
               </li>
               <li>
                 <Link href="/#watch">How watching works</Link>
@@ -121,10 +121,10 @@ export const Footer: React.FC<FooterProps> = ({ onSeeMore }) => {
                 <Link href="/providers">Providers & Extensions</Link>
               </li>
               <li>
-                <Link href="/#faq">Help & FAQ</Link>
+                <Link href="/help">Help & FAQ</Link>
               </li>
               <li>
-                <Link href="/mystuff">My Watchlist</Link>
+                <Link href="/library">Library</Link>
               </li>
             </ul>
           </div>
@@ -133,7 +133,7 @@ export const Footer: React.FC<FooterProps> = ({ onSeeMore }) => {
         {/* Bottom Tier: Legal & Attribution Strip */}
         <div className="footer-bottom-strip">
           <nav className="footer-legal-links" aria-label="Legal">
-            <Link href="/#plans" className="footer-legal-link">
+            <Link href="/subscription" className="footer-legal-link">
               Plans &amp; Terms
             </Link>
             <span className="footer-dot-sep" aria-hidden="true" />
@@ -141,7 +141,7 @@ export const Footer: React.FC<FooterProps> = ({ onSeeMore }) => {
               Browse Catalog
             </Link>
             <span className="footer-dot-sep" aria-hidden="true" />
-            <Link href="/#faq" className="footer-legal-link">
+            <Link href="/help" className="footer-legal-link">
               Help
             </Link>
             <span className="footer-dot-sep" aria-hidden="true" />
@@ -151,9 +151,7 @@ export const Footer: React.FC<FooterProps> = ({ onSeeMore }) => {
           </nav>
 
           <div className="footer-meta-row">
-            <p className="footer-copyright-text">
-              © 1996–2026, Tea+, Inc. or its affiliates.
-            </p>
+            <p className="footer-copyright-text">© 1996–2026, Tea+, Inc. or its affiliates.</p>
             <span className="footer-meta-divider" aria-hidden="true" />
             <a
               href="https://www.themoviedb.org/"

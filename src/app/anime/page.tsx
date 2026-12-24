@@ -60,7 +60,7 @@ function AnimePageContent() {
       .map((row) => ({
         ...row,
         items: row.items.filter((item) =>
-          item.genre.some((g) => g.toLowerCase() === selectedGenre.toLowerCase())
+          item.genre.some((g) => g.toLowerCase() === selectedGenre.toLowerCase()),
         ),
       }))
       .filter((row) => row.items.length > 0);
@@ -91,10 +91,7 @@ function AnimePageContent() {
 
       {/* Featured Anime Animated Hero Carousel */}
       {!searchQuery && !isLoading && carouselAnime.length > 0 && (
-        <HeroCarousel
-          items={carouselAnime}
-          badgePrefix="Featured Anime"
-        />
+        <HeroCarousel items={carouselAnime} badgePrefix="Featured Anime" />
       )}
 
       {/* Line Divider */}

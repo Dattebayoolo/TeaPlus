@@ -91,4 +91,3 @@ export interface CategoryRow {
   cardLayout?: 'portrait' | 'landscape';
   items: MediaItem[];
 }
-

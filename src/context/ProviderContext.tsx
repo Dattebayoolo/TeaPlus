@@ -107,7 +107,7 @@ interface ProviderContextValue {
   removeCustomRepo: (url: string) => void;
   searchAcrossProviders: (
     query: string,
-    type?: 'anime' | 'movie' | 'tv'
+    type?: 'anime' | 'movie' | 'tv',
   ) => Promise<ProviderSearchResult[]>;
   getEpisodes: (providerId: string, url: string) => Promise<ProviderEpisode[]>;
   getVideoSources: (providerId: string, episodeUrl: string) => Promise<ProviderVideoSource[]>;
@@ -115,16 +115,25 @@ interface ProviderContextValue {
     providerId: string,
     title: string,
     type: 'movie' | 'tv',
-    episodeNumber?: number
-  ) => Promise<{ sources: ProviderVideoSource[]; episodes: ProviderEpisode[]; bestMatchTitle?: string }>;
+    episodeNumber?: number,
+  ) => Promise<{
+    sources: ProviderVideoSource[];
+    episodes: ProviderEpisode[];
+    bestMatchTitle?: string;
+  }>;
   /** Race all enabled providers in parallel — resolves with the first winner */
   resolveAllProviders: (
     title: string,
     type: 'movie' | 'tv',
     episodeNumber?: number,
     onProgress?: (providerId: string, index: number, total: number) => void,
-    genres?: string[]
-  ) => Promise<{ sources: ProviderVideoSource[]; episodes: ProviderEpisode[]; providerId: string; bestMatchTitle?: string } | null>;
+    genres?: string[],
+  ) => Promise<{
+    sources: ProviderVideoSource[];
+    episodes: ProviderEpisode[];
+    providerId: string;
+    bestMatchTitle?: string;
+  } | null>;
   executeProvider: (providerId: string, method: string, args?: any[]) => Promise<any>;
 }
 
@@ -172,8 +181,8 @@ export const ProviderProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         fetch('/api/providers/manifest').then((res) => res.json()),
         ...storedRepos.map((repo) =>
           fetch(`/api/providers/manifest?repoUrl=${encodeURIComponent(repo)}`).then(
-            async (res) => ({ ok: res.ok, data: await res.json(), repo })
-          )
+            async (res) => ({ ok: res.ok, data: await res.json(), repo }),
+          ),
         ),
       ]);
 
@@ -197,7 +206,7 @@ export const ProviderProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
         const existing = new Set(sources.map((source) => source.id));
         const incoming = (data.sources as ZangetsuSource[]).filter(
-          (source) => !existing.has(source.id)
+          (source) => !existing.has(source.id),
         );
         sources = [...sources, ...incoming];
       }
@@ -270,24 +279,21 @@ export const ProviderProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
   }, []);
 
-  const installProvider = useCallback(
-    (source: ZangetsuSource) => {
-      clearStreamCache();
-      setInstalledProviders((prev) => {
-        if (prev.some((p) => p.id === source.id)) return prev;
-        const newProvider: InstalledProvider = {
-          ...source,
-          installedAt: Date.now(),
-          isEnabled: true,
-          isDefault: prev.length === 0,
-        };
-        const updated = [...prev, newProvider];
-        persistInstalledProviders(updated);
-        return updated;
-      });
-    },
-    []
-  );
+  const installProvider = useCallback((source: ZangetsuSource) => {
+    clearStreamCache();
+    setInstalledProviders((prev) => {
+      if (prev.some((p) => p.id === source.id)) return prev;
+      const newProvider: InstalledProvider = {
+        ...source,
+        installedAt: Date.now(),
+        isEnabled: true,
+        isDefault: prev.length === 0,
+      };
+      const updated = [...prev, newProvider];
+      persistInstalledProviders(updated);
+      return updated;
+    });
+  }, []);
 
   const uninstallProvider = useCallback((providerId: string) => {
     clearStreamCache();
@@ -302,7 +308,7 @@ export const ProviderProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     clearStreamCache();
     setInstalledProviders((prev) => {
       const updated = prev.map((p) =>
-        p.id === providerId ? { ...p, isEnabled: !p.isEnabled } : p
+        p.id === providerId ? { ...p, isEnabled: !p.isEnabled } : p,
       );
       persistInstalledProviders(updated);
       return updated;
@@ -396,7 +402,7 @@ export const ProviderProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
       return data.result;
     },
-    []
+    [],
   );
 
   const searchAcrossProviders = useCallback(
@@ -428,7 +434,7 @@ export const ProviderProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const allResults = await Promise.all(promises);
       return allResults.flat();
     },
-    [installedProviders, executeProvider]
+    [installedProviders, executeProvider],
   );
 
   const getEpisodes = useCallback(
@@ -449,7 +455,7 @@ export const ProviderProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return [];
       }
     },
-    [executeProvider]
+    [executeProvider],
   );
 
   const getVideoSources = useCallback(
@@ -464,7 +470,7 @@ export const ProviderProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           // If stream has headers, route through our stream proxy
           if (s.headers && Object.keys(s.headers).length > 0) {
             playUrl = `/api/providers/proxy?url=${encodeURIComponent(s.url)}&headers=${encodeURIComponent(
-              JSON.stringify(s.headers)
+              JSON.stringify(s.headers),
             )}`;
           }
 
@@ -487,7 +493,7 @@ export const ProviderProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return [];
       }
     },
-    [installedProviders, executeProvider]
+    [installedProviders, executeProvider],
   );
 
   /**
@@ -495,7 +501,11 @@ export const ProviderProvider: React.FC<{ children: React.ReactNode }> = ({ chil
    * Returns 0–1 (1 = perfect match).
    */
   const titleScore = (query: string, candidate: string): number => {
-    const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').trim();
+    const norm = (s: string) =>
+      s
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+        .trim();
     const q = norm(query);
     const c = norm(candidate);
     if (!q || !c) return 0;
@@ -512,8 +522,12 @@ export const ProviderProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       providerId: string,
       title: string,
       type: 'movie' | 'tv',
-      episodeNumber: number = 1
-    ): Promise<{ sources: ProviderVideoSource[]; episodes: ProviderEpisode[]; bestMatchTitle?: string }> => {
+      episodeNumber: number = 1,
+    ): Promise<{
+      sources: ProviderVideoSource[];
+      episodes: ProviderEpisode[];
+      bestMatchTitle?: string;
+    }> => {
       // Check client-side cache first
       const cacheKey = streamCacheKey(providerId, title, type, episodeNumber);
       const cached = getCachedStream(cacheKey);
@@ -575,7 +589,7 @@ export const ProviderProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return { sources: [], episodes: [] };
       }
     },
-    [executeProvider, getEpisodes, getVideoSources]
+    [executeProvider, getEpisodes, getVideoSources],
   );
 
   /**
@@ -593,8 +607,13 @@ export const ProviderProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       type: 'movie' | 'tv',
       episodeNumber: number = 1,
       onProgress?: (providerId: string, index: number, total: number) => void,
-      genres: string[] = []
-    ): Promise<{ sources: ProviderVideoSource[]; episodes: ProviderEpisode[]; providerId: string; bestMatchTitle?: string } | null> => {
+      genres: string[] = [],
+    ): Promise<{
+      sources: ProviderVideoSource[];
+      episodes: ProviderEpisode[];
+      providerId: string;
+      bestMatchTitle?: string;
+    } | null> => {
       // Detect anime content from TMDB genres so anime providers only run
       // when the content is actually anime (Animation genre).
       // Without this, anime providers query non-anime titles, find a loosely
@@ -648,7 +667,7 @@ export const ProviderProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return null;
       }
     },
-    [installedProviders, resolveProviderStream]
+    [installedProviders, resolveProviderStream],
   );
 
   return (

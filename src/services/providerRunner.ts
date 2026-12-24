@@ -230,7 +230,7 @@ export async function assertSafeRemoteUrl(rawUrl: string, allowHttp = false): Pr
 export async function safeFetch(
   rawUrl: string,
   init: RequestInit = {},
-  options: { allowHttp?: boolean; maxRedirects?: number; followRedirects?: boolean } = {}
+  options: { allowHttp?: boolean; maxRedirects?: number; followRedirects?: boolean } = {},
 ): Promise<Response> {
   const { allowHttp = false, maxRedirects = 5, followRedirects = true } = options;
   let currentUrl = (await assertSafeRemoteUrl(rawUrl, allowHttp)).toString();
@@ -340,21 +340,18 @@ export function manifestCandidates(rawInput: string): string[] {
     const repo = repoRaw.replace(/\.git$/i, '');
 
     if ((kind === 'blob' || kind === 'tree') && branch) {
-      const path =
-        kind === 'blob'
-          ? rest.join('/')
-          : [...rest, 'index.json'].join('/');
-      
+      const path = kind === 'blob' ? rest.join('/') : [...rest, 'index.json'].join('/');
+
       // If the path doesn't end in .json, assume it's a folder containing index.json
       const finalPath = path.endsWith('.json') ? path : `${path.replace(/\/$/, '')}/index.json`;
-      
+
       return [`https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${finalPath}`];
     }
-    
+
     // For a base repo URL, try common default branches and the root index.json
     return ['main', 'master', 'dev'].map(
       (defaultBranch) =>
-        `https://raw.githubusercontent.com/${owner}/${repo}/${defaultBranch}/index.json`
+        `https://raw.githubusercontent.com/${owner}/${repo}/${defaultBranch}/index.json`,
     );
   }
 
@@ -379,10 +376,10 @@ async function fetchManifestDocument(url: string, isCustom: boolean): Promise<Za
         headers: { 'User-Agent': 'TeaPlus-ProviderClient/1.0', Accept: 'application/json' },
         next: isCustom ? { revalidate: 0 } : { revalidate: 1800 },
       },
-      { allowHttp: false }
+      { allowHttp: false },
     ),
     10_000,
-    'getManifest'
+    'getManifest',
   );
 
   if (!res.ok) {
@@ -402,7 +399,7 @@ async function fetchManifestDocument(url: string, isCustom: boolean): Promise<Za
       : rawLogo
         ? `${baseUrl}/${rawLogo.replace(/^\//, '')}`
         : '';
-        
+
     let fileUrl = source.file;
     if (!fileUrl.startsWith('http')) {
       fileUrl = `${baseUrl}/${fileUrl.replace(/^\//, '')}`;
@@ -480,7 +477,7 @@ export async function getManifest(customRepoUrl?: string): Promise<ZangetsuManif
 
 export async function getProviderScript(
   source: ZangetsuSource,
-  customRepoUrl?: string
+  customRepoUrl?: string,
 ): Promise<string> {
   const cacheKey = `${customRepoUrl || 'default'}:${source.id}:${source.version}`;
   const cached = scriptCache.get(cacheKey);
@@ -500,10 +497,10 @@ export async function getProviderScript(
     safeFetch(
       fileUrl,
       { headers: { 'User-Agent': 'TeaPlus-ProviderClient/1.0', Accept: '*/*' } },
-      { allowHttp: false }
+      { allowHttp: false },
     ),
     15_000,
-    `download:${source.id}`
+    `download:${source.id}`,
   );
 
   if (!res.ok) {
@@ -523,7 +520,7 @@ function buildProviderFunctions(
   providerId: string,
   version: string,
   code: string,
-  customRepoUrl?: string
+  customRepoUrl?: string,
 ): Record<string, Function | null> {
   const fnKey = `${customRepoUrl || 'default'}:${providerId}:${version}`;
   const existing = providerFnCache.get(fnKey);
@@ -553,7 +550,7 @@ function buildProviderFunctions(
           'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
         Accept: '*/*',
       },
-      opts.headers || {}
+      opts.headers || {},
     );
 
     const init: RequestInit = {
@@ -606,30 +603,36 @@ function buildProviderFunctions(
     await assertSafeRemoteUrl(targetUrl, true);
 
     // RabbitStream / MegaCloud / Dokicloud often share the same extraction logic
-    if (type === 'rabbit' || type === 'megacloud' || targetUrl.includes('megacloud.tv') || targetUrl.includes('dokicloud.one') || targetUrl.includes('rabbitstream.net')) {
+    if (
+      type === 'rabbit' ||
+      type === 'megacloud' ||
+      targetUrl.includes('megacloud.tv') ||
+      targetUrl.includes('dokicloud.one') ||
+      targetUrl.includes('rabbitstream.net')
+    ) {
       try {
         // Basic extraction for Rabbit/Mega: fetch the embed and look for sources
         const res = await host.__fetch(_src, targetUrl, { headers: opts.headers });
         const html = res.body;
-        
-        // This is a simplified version. Real RabbitStream extraction involves 
-        // complex key exchanges and decryption. 
+
+        // This is a simplified version. Real RabbitStream extraction involves
+        // complex key exchanges and decryption.
         // We'll provide a placeholder or try to find common patterns.
         const match = html.match(/sources:\s*(\[.*?\])/);
         if (match) {
           return JSON.parse(match[1]);
         }
-        
+
         // If not found in HTML, it might be in a separate JSON call
         const idMatch = targetUrl.match(/embed-\d+\/([^?#]+)/);
         if (idMatch) {
           const id = idMatch[1];
-          const apiUrl = targetUrl.includes('megacloud') 
+          const apiUrl = targetUrl.includes('megacloud')
             ? `https://megacloud.tv/embed-2/ajax/e-1/getSources?id=${id}`
             : `https://rabbitstream.net/ajax/v2/embed-4/getSources?id=${id}`;
-          
-          const apiRes = await host.__fetch(_src, apiUrl, { 
-            headers: { 'X-Requested-With': 'XMLHttpRequest', 'Referer': targetUrl } 
+
+          const apiRes = await host.__fetch(_src, apiUrl, {
+            headers: { 'X-Requested-With': 'XMLHttpRequest', Referer: targetUrl },
           });
           return JSON.parse(apiRes.body);
         }
@@ -647,7 +650,7 @@ function buildProviderFunctions(
         const pass = html.match(/\/pass_md5\/([^"']+)/);
         if (md && pass) {
           const passUrl = `https://d0000d.com/pass_md5/${pass[1]}`;
-          const passRes = await host.__fetch(_src, passUrl, { headers: { 'Referer': targetUrl } });
+          const passRes = await host.__fetch(_src, passUrl, { headers: { Referer: targetUrl } });
           const finalUrl = `${passRes.body}${Math.random().toString(36).substring(2)}?token=${md[1]}&expiry=${Date.now()}`;
           return [{ url: finalUrl, quality: 'Auto', container: 'mp4' }];
         }
@@ -656,7 +659,9 @@ function buildProviderFunctions(
       }
     }
 
-    return Promise.reject(`Extraction for type "${type || 'unknown'}" is not yet fully implemented or supported for URL: ${targetUrl}`);
+    return Promise.reject(
+      `Extraction for type "${type || 'unknown'}" is not yet fully implemented or supported for URL: ${targetUrl}`,
+    );
   };
 
   host.htmlText = (html: string) => {
@@ -687,13 +692,19 @@ function buildProviderFunctions(
         // Very basic selector support: tag, .class, #id
         let regex: RegExp;
         if (selector.startsWith('.')) {
-          regex = new RegExp(`<\\w+[^>]*class=["'][^"']*${selector.substring(1)}[^"']*["'][^>]*>([\\s\\S]*?)<\\/\\w+>`, 'gi');
+          regex = new RegExp(
+            `<\\w+[^>]*class=["'][^"']*${selector.substring(1)}[^"']*["'][^>]*>([\\s\\S]*?)<\\/\\w+>`,
+            'gi',
+          );
         } else if (selector.startsWith('#')) {
-          regex = new RegExp(`<\\w+[^>]*id=["']${selector.substring(1)}["'][^>]*>([\\s\\S]*?)<\\/\\w+>`, 'gi');
+          regex = new RegExp(
+            `<\\w+[^>]*id=["']${selector.substring(1)}["'][^>]*>([\\s\\S]*?)<\\/\\w+>`,
+            'gi',
+          );
         } else {
           regex = new RegExp(`<${selector}[^>]*>([\\s\\S]*?)<\\/${selector}>`, 'gi');
         }
-        
+
         const results: any[] = [];
         let match;
         while ((match = regex.exec(s)) !== null) {
@@ -705,16 +716,16 @@ function buildProviderFunctions(
             attr: (name: string) => {
               const attrMatch = fullTag.match(new RegExp(`${name}=["']([^"']*)["']`, 'i'));
               return attrMatch ? attrMatch[1] : null;
-            }
+            },
           });
         }
-        
+
         const api = results as any;
         api.first = () => results[0] || { text: () => '', html: () => '', attr: () => null };
         api.attr = (name: string) => api.first().attr(name);
         api.text = () => api.first().text();
         return api;
-      }
+      },
     };
   };
 
@@ -753,11 +764,7 @@ function buildProviderFunctions(
       let a = 0;
       for (const c of t) {
         const d =
-          c <= '9'
-            ? c.charCodeAt(0) - 48
-            : c >= 'a'
-              ? c.charCodeAt(0) - 87
-              : c.charCodeAt(0) - 29;
+          c <= '9' ? c.charCodeAt(0) - 48 : c >= 'a' ? c.charCodeAt(0) - 87 : c.charCodeAt(0) - 29;
         if (d >= radix) return -1;
         a = a * radix + d;
       }
@@ -873,7 +880,7 @@ export async function executeProviderMethod(
   providerId: string,
   method: string,
   args: any[] = [],
-  customRepoUrl?: string
+  customRepoUrl?: string,
 ): Promise<any> {
   if (!ALLOWED_PROVIDER_METHODS.has(method)) {
     throw new Error(`Method "${method}" is not allowed.`);
@@ -896,6 +903,6 @@ export async function executeProviderMethod(
   return withTimeout(
     Promise.resolve(targetFn.apply(provider, args)),
     METHOD_TIMEOUT_MS,
-    `${providerId}.${method}`
+    `${providerId}.${method}`,
   );
 }

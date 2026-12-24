@@ -13,7 +13,7 @@ export async function POST(request: Request) {
     if (!providerId || !method) {
       return NextResponse.json(
         { success: false, error: 'Missing required parameters: providerId and method' },
-        { status: 400 }
+        { status: 400 },
       );
     }
 

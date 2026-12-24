@@ -20,11 +20,7 @@ import { useWatchlist } from '@/context/WatchlistContext';
 function TvPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const {
-    watchlist,
-    toggleWatchlist,
-    toastMessage,
-  } = useWatchlist();
+  const { watchlist, toggleWatchlist, toastMessage } = useWatchlist();
 
   const [tvRows, setTvRows] = useState<CategoryRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -35,7 +31,9 @@ function TvPageContent() {
     setQuery: setSearchQuery,
     results: searchResults,
     isSearching,
-  } = useDebouncedSearch<MediaItem>((q) => searchTmdb(q).then((res) => res.filter((i) => i.type === 'tv')));
+  } = useDebouncedSearch<MediaItem>((q) =>
+    searchTmdb(q).then((res) => res.filter((i) => i.type === 'tv')),
+  );
 
   useEffect(() => {
     let isMounted = true;
@@ -91,10 +89,7 @@ function TvPageContent() {
 
       {/* Featured TV Animated Hero Carousel */}
       {!searchQuery && !isLoading && carouselShows.length > 0 && (
-        <HeroCarousel
-          items={carouselShows}
-          badgePrefix="Featured Series"
-        />
+        <HeroCarousel items={carouselShows} badgePrefix="Featured Series" />
       )}
 
       {/* Line Divider (replaces genre strip) */}

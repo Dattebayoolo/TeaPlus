@@ -26,7 +26,7 @@ const VERIFY_CACHE_TTL_MS = 3 * 60 * 1000; // 3 minutes
 export async function verifyStreamPackets(
   source: ProviderVideoSource,
   onProgress?: (progress: PacketVerificationProgress) => void,
-  timeoutMs = 5500
+  timeoutMs = 5500,
 ): Promise<PacketVerificationResult> {
   const startTime = Date.now();
 
@@ -128,9 +128,7 @@ export async function verifyStreamPackets(
 
   // 2. Direct Video or HLS streams
   const isM3U8 =
-    source.url.includes('.m3u8') ||
-    source.container === 'hls' ||
-    source.url.includes('m3u8=true');
+    source.url.includes('.m3u8') || source.container === 'hls' || source.url.includes('m3u8=true');
 
   const proxyUrl = `/api/providers/proxy?url=${encodeURIComponent(source.url)}${
     source.headers ? `&headers=${encodeURIComponent(JSON.stringify(source.headers))}` : ''
@@ -185,10 +183,12 @@ export async function verifyStreamPackets(
 
         // Find the first media segment URL to actually stream data packets!
         const lines = text.split('\n');
-        const firstSeg = lines.find((l) => {
-          const t = l.trim();
-          return t.length > 0 && !t.startsWith('#');
-        })?.trim();
+        const firstSeg = lines
+          .find((l) => {
+            const t = l.trim();
+            return t.length > 0 && !t.startsWith('#');
+          })
+          ?.trim();
 
         if (firstSeg) {
           let segUrl = firstSeg;
