@@ -1,8 +1,6 @@
 <div align="center">
 
-![Tea+ galaxy artwork](public/images/brand-galaxy.svg)
-
-# Tea+
+![Tea+ galaxy banner](public/images/readme-banner.svg)
 
 **A cinematic home for discovering movies, TV shows, and anime.**
 
